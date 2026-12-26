@@ -252,6 +252,16 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
         actions: [
           IconButton(
+            tooltip: 'Mark all read',
+            onPressed: () async {
+              try {
+                await ApiService.markAllNotificationsRead();
+                await _refreshNotifications();
+              } catch (_) {}
+            },
+            icon: const Icon(Icons.done_all),
+          ),
+          IconButton(
             onPressed: _refreshNotifications,
             icon: const Icon(
               Icons.refresh,
@@ -460,8 +470,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     // TAP NOTIFICATION
                     // -------------------------------------
 
-                    onTap: () {
-                      _showNotificationPopup(
+                    onTap: () async {
+                      final id = notification['id']?.toString();
+                      if (id != null && id.isNotEmpty && notification['is_read'] != true) {
+                        try {
+                          await ApiService.markNotificationRead(id);
+                        } catch (_) {}
+                      }
+                      await _showNotificationPopup(
                         notification,
                       );
                     },

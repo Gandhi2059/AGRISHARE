@@ -65,32 +65,38 @@ const registerUser = async (req, res, next) => {
             });
         }
 
-        // Check existing email or phone in profiles before calling Supabase Auth.
-        const { data: existingUsers, error: checkError } = await supabaseAdmin
-            .from("profiles")
-            .select("id, email, phone")
-            .or(`email.eq.${email},phone.eq.${phone}`);
+        // Check existing email and phone via separate parameterized eq filters
+        // to avoid PostgREST .or() syntax injection via special email characters.
+        const [emailCheck, phoneCheck] = await Promise.all([
+            supabaseAdmin
+                .from("profiles")
+                .select("id")
+                .eq("email", email)
+                .limit(1),
+            supabaseAdmin
+                .from("profiles")
+                .select("id")
+                .eq("phone", phone)
+                .limit(1)
+        ]);
 
-        if (checkError) {
-            throw checkError;
+        if (emailCheck.error) throw emailCheck.error;
+        if (phoneCheck.error) throw phoneCheck.error;
+
+        const duplicateEmail = Boolean(emailCheck.data && emailCheck.data.length > 0);
+        const duplicatePhone = Boolean(phoneCheck.data && phoneCheck.data.length > 0);
+
+        if (duplicateEmail && duplicatePhone) {
+            return res.status(409).json({
+                message: "Email and phone number are already registered"
+            });
         }
-
-        if (existingUsers && existingUsers.length > 0) {
-            const duplicateEmail = existingUsers.some(
-                (u) => (u.email || "").toLowerCase() === email
-            );
-            const duplicatePhone = existingUsers.some((u) => u.phone === phone);
-
-            if (duplicateEmail && duplicatePhone) {
-                return res.status(409).json({
-                    message: "Email and phone number are already registered"
-                });
-            }
-            if (duplicateEmail) {
-                return res.status(409).json({
-                    message: "Email already registered"
-                });
-            }
+        if (duplicateEmail) {
+            return res.status(409).json({
+                message: "Email already registered"
+            });
+        }
+        if (duplicatePhone) {
             return res.status(409).json({
                 message: "Phone number already registered"
             });
@@ -194,8 +200,72 @@ const getCurrentUser = async (req, res) => {
     });
 };
 
+const updateCurrentUser = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const updates = {};
+        if (req.body?.name !== undefined) {
+            const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+            if (!name || !NAME_REGEX.test(name) || name.length < 2 || name.length > 100) {
+                return res.status(400).json({
+                    message: "Name must contain letters only and be 2-100 characters"
+                });
+            }
+            updates.name = name;
+        }
+
+        if (req.body?.phone !== undefined) {
+            const phone = typeof req.body.phone === "string" ? req.body.phone.trim() : "";
+            if (!NEPALI_PHONE_REGEX.test(phone)) {
+                return res.status(400).json({
+                    message: "Enter a valid 10-digit Nepali mobile number"
+                });
+            }
+            if (phone !== req.user.phone) {
+                const { data: existingPhone, error: phoneErr } = await supabaseAdmin
+                    .from("profiles")
+                    .select("id")
+                    .eq("phone", phone)
+                    .neq("id", req.user.id)
+                    .limit(1);
+                if (phoneErr) throw phoneErr;
+                if (existingPhone && existingPhone.length > 0) {
+                    return res.status(409).json({
+                        message: "Phone number already registered"
+                    });
+                }
+            }
+            updates.phone = phone;
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                message: "No valid profile updates provided"
+            });
+        }
+
+        const { data: updated, error } = await supabaseAdmin
+            .from("profiles")
+            .update(updates)
+            .eq("id", req.user.id)
+            .select("id, name, email, phone, role, status, is_verified")
+            .single();
+
+        if (error) throw error;
+
+        return res.json({
+            message: "Profile updated successfully",
+            user: updated
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     registerUser,
     loginUser,
-    getCurrentUser
+    getCurrentUser,
+    updateCurrentUser
 };

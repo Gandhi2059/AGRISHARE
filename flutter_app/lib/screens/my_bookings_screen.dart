@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'booking_location_viewer_screen.dart';
 import 'booking_qr_payment_screen.dart';
+import 'complaints_screen.dart';
+import 'payment_history_screen.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -308,6 +311,18 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         title: const Text('My Bookings'),
         actions: [
           IconButton(
+            tooltip: 'Payment History',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const PaymentHistoryScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: refreshBookings,
           ),
@@ -494,7 +509,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                           ),
                         ],
 
-                        if (status.toLowerCase() != 'cancelled' &&
+                        if (status.toLowerCase() == 'confirmed' &&
                             (paymentStatus == 'unpaid' ||
                                 paymentStatus == 'failed') &&
                             bookingId.isNotEmpty) ...[
@@ -547,10 +562,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                             width: double.infinity,
                             child: OutlinedButton(
                               onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 try {
                                   await ApiService.cancelBooking(bookingId);
                                   if (!mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  messenger.showSnackBar(
                                     const SnackBar(
                                       content: Text('Booking cancelled.'),
                                     ),
@@ -558,7 +574,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                                   await refreshBookings();
                                 } catch (e) {
                                   if (!mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
+                                  messenger.showSnackBar(
                                     SnackBar(content: Text('Failed: $e')),
                                   );
                                 }
@@ -567,6 +583,45 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                             ),
                           ),
                         ],
+
+                        if (bookingId.isNotEmpty)
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => BookingLocationViewerScreen(
+                                        bookingId: bookingId,
+                                        bookingStatus: status.toLowerCase(),
+                                        isFarmer: true,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.location_on_outlined, size: 16),
+                                label: const Text('Farm Location'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ComplaintsScreen(
+                                        bookingId: bookingId,
+                                        equipmentId: booking['equipment_id']?.toString(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.report_problem_outlined, size: 16),
+                                label: const Text('Report Issue'),
+                              ),
+                            ],
+                          ),
 
                         if (isCompleted) ...[
                           const SizedBox(height: 12),

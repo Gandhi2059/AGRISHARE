@@ -1,10 +1,11 @@
 name: agriculture_equipment_app
-description: Agriculture Equipment Sharing App
+description: Krishi Sathi (कृषि साथी) — Nepal Agricultural Equipment Sharing Platform
 publish_to: "none"
 version: 1.0.0+1
 environment:
   sdk: ">=3.0.0 <4.0.0"
 dependencies:
+  file_picker: ^13.6.3
   flutter:
     sdk: flutter
   flutter_map: ^8.3.2
@@ -22,3 +23,20 @@ dev_dependencies:
   flutter_lints: ^5.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Poppins-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Poppins-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
+    - family: NotoSansDevanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-Regular.ttf
+          weight: 400

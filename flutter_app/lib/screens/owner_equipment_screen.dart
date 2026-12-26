@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'equipment_availability_screen.dart';
+import 'equipment_gallery_manager_screen.dart';
+import 'equipment_maintenance_screen.dart';
 
 class OwnerEquipmentScreen extends StatefulWidget {
   const OwnerEquipmentScreen({super.key});
@@ -474,6 +477,60 @@ class _OwnerEquipmentScreenState extends State<OwnerEquipmentScreen> {
                               fontSize: 13,
                             ),
                           ),
+                        if (equipmentId != null) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => EquipmentGalleryManagerScreen(
+                                        equipmentId: equipmentId,
+                                        equipmentName: name,
+                                        equipmentType: type,
+                                      ),
+                                    ),
+                                  ).then((_) => refreshData());
+                                },
+                                icon: const Icon(Icons.photo_library, size: 16),
+                                label: const Text('Photos'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => EquipmentAvailabilityScreen(
+                                        equipmentId: equipmentId,
+                                        equipmentName: name,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.event_busy, size: 16),
+                                label: const Text('Availability'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => EquipmentMaintenanceScreen(
+                                        equipmentId: equipmentId,
+                                        equipmentName: name,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.build, size: 16),
+                                label: const Text('Maintenance'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),

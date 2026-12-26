@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'booking_location_viewer_screen.dart';
 import 'owner_payment_details_screen.dart';
 
 // =========================================================
@@ -276,6 +277,27 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                         'Status: $status ($rentalType • $paymentStatus)',
                       ),
 
+                      if (bookingId.isNotEmpty)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => BookingLocationViewerScreen(
+                                    bookingId: bookingId,
+                                    bookingStatus: status.toLowerCase(),
+                                    isFarmer: false,
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.location_on_outlined, size: 18),
+                            label: const Text('View Shared Farm Location'),
+                          ),
+                        ),
+
                       const SizedBox(height: 8),
 
                       // =================================
@@ -366,14 +388,14 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                                   Expanded(
                                     child: OutlinedButton(
                                       onPressed: () async {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         try {
                                           await ApiService.confirmOwnerPayment(
                                             pendingPaymentId,
                                             action: 'reject',
                                           );
                                           if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             const SnackBar(
                                               content: Text('Payment rejected.'),
                                             ),
@@ -381,8 +403,7 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                                           reload();
                                         } catch (e) {
                                           if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             SnackBar(
                                               content: Text('Failed: $e'),
                                             ),
@@ -396,14 +417,14 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                                   Expanded(
                                     child: ElevatedButton(
                                       onPressed: () async {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         try {
                                           await ApiService.confirmOwnerPayment(
                                             pendingPaymentId,
                                             action: 'confirm',
                                           );
                                           if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             const SnackBar(
                                               content: Text(
                                                 'Payment confirmed!',
@@ -413,8 +434,7 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                                           reload();
                                         } catch (e) {
                                           if (!mounted) return;
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          messenger.showSnackBar(
                                             SnackBar(
                                               content: Text('Failed: $e'),
                                             ),

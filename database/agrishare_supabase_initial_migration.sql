@@ -27,7 +27,32 @@ BEGIN
 END;
 $$;
 
+-- =============================================================================
+-- 3. CORE & SUPPORTING TABLES (12 PRINCIPAL TABLES)
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 3.1 PROFILES (1:1 with auth.users)
+-- -----------------------------------------------------------------------------
+CREATE TABLE public.profiles (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 100),
+    email VARCHAR(254) NOT NULL UNIQUE,
+    phone VARCHAR(20) UNIQUE CHECK (
+        phone IS NULL OR phone ~ '^9[678][0-9]{8}$'
+    ),
+    role TEXT NOT NULL DEFAULT 'farmer' CHECK (role IN ('farmer', 'owner', 'admin')),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'pending')),
+    profile_image TEXT,
+    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_profiles_role_status ON public.profiles(role, status);
+
 -- Security-definer helpers avoid recursive RLS checks on public.profiles.
+-- Placed after public.profiles exists so PostgreSQL validates LANGUAGE sql bodies.
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -59,30 +84,6 @@ AS $$
           AND status = 'active'
     );
 $$;
-
--- =============================================================================
--- 3. CORE & SUPPORTING TABLES (12 PRINCIPAL TABLES)
--- =============================================================================
-
--- -----------------------------------------------------------------------------
--- 3.1 PROFILES (1:1 with auth.users)
--- -----------------------------------------------------------------------------
-CREATE TABLE public.profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    name VARCHAR(100) NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 100),
-    email VARCHAR(254) NOT NULL UNIQUE,
-    phone VARCHAR(20) UNIQUE CHECK (
-        phone IS NULL OR phone ~ '^9[678][0-9]{8}$'
-    ),
-    role TEXT NOT NULL DEFAULT 'farmer' CHECK (role IN ('farmer', 'owner', 'admin')),
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'pending')),
-    profile_image TEXT,
-    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_profiles_role_status ON public.profiles(role, status);
 
 -- -----------------------------------------------------------------------------
 -- 3.2 EQUIPMENT
@@ -281,6 +282,12 @@ CREATE TABLE public.payments (
 CREATE INDEX idx_payments_booking_id ON public.payments(booking_id);
 CREATE INDEX idx_payments_user_id ON public.payments(user_id, created_at DESC);
 CREATE INDEX idx_payments_owner_id ON public.payments(owner_id, status, created_at DESC);
+CREATE UNIQUE INDEX idx_payments_one_active_per_booking
+    ON public.payments(booking_id)
+    WHERE status IN ('submitted', 'completed');
+CREATE UNIQUE INDEX idx_payments_one_awaiting_per_booking
+    ON public.payments(booking_id)
+    WHERE status = 'awaiting_payment';
 
 -- -----------------------------------------------------------------------------
 -- 3.7 REVIEWS (Linked to completed bookings, one review per booking)

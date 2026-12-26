@@ -139,7 +139,25 @@ class _BookingQrPaymentScreenState extends State<BookingQrPaymentScreen> {
           final preferredMethod =
               (recipient['preferred_method']?.toString() ?? 'esewa')
                   .toLowerCase();
-          final currentMethod = selectedMethod ?? preferredMethod;
+          final methodItems = <DropdownMenuItem<String>>[];
+          if ((recipient['esewa_id']?.toString().trim() ?? '').isNotEmpty) {
+            methodItems.add(const DropdownMenuItem(value: 'esewa', child: Text('eSewa')));
+          }
+          if ((recipient['khalti_id']?.toString().trim() ?? '').isNotEmpty) {
+            methodItems.add(const DropdownMenuItem(value: 'khalti', child: Text('Khalti')));
+          }
+          if ((recipient['fonepay_id']?.toString().trim() ?? '').isNotEmpty) {
+            methodItems.add(const DropdownMenuItem(value: 'fonepay', child: Text('Fonepay')));
+          }
+          if ((recipient['bank_name']?.toString().trim() ?? '').isNotEmpty &&
+              (recipient['bank_account_number']?.toString().trim() ?? '').isNotEmpty) {
+            methodItems.add(const DropdownMenuItem(value: 'bank', child: Text('Bank Transfer')));
+          }
+          methodItems.add(const DropdownMenuItem(value: 'cash', child: Text('Cash')));
+          final validValues = methodItems.map((m) => m.value!).toSet();
+          final currentMethod = selectedMethod != null && validValues.contains(selectedMethod)
+              ? selectedMethod!
+              : (validValues.contains(preferredMethod) ? preferredMethod : methodItems.first.value!);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -172,7 +190,7 @@ class _BookingQrPaymentScreenState extends State<BookingQrPaymentScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'AgriShare Commission: 0% (Direct payment to equipment owner)',
+                      'Krishi Sathi Commission: 0% (Direct payment to equipment owner)',
                       style: TextStyle(fontSize: 12, color: Colors.green),
                     ),
                   ],
@@ -186,11 +204,17 @@ class _BookingQrPaymentScreenState extends State<BookingQrPaymentScreen> {
                     child: Column(
                       children: [
                         const Text(
-                          'Scan & Pay Directly',
+                          'Manual Payment QR (Direct to Owner)',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Contains Krishi Sathi payment reference JSON. Use the account details below to pay via your wallet/bank app, then submit your reference.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                         ),
                         const SizedBox(height: 12),
                         QrImageView(
@@ -257,13 +281,7 @@ class _BookingQrPaymentScreenState extends State<BookingQrPaymentScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Method Used',
                 ),
-                items: const [
-                  DropdownMenuItem(value: 'esewa', child: Text('eSewa')),
-                  DropdownMenuItem(value: 'khalti', child: Text('Khalti')),
-                  DropdownMenuItem(value: 'fonepay', child: Text('Fonepay')),
-                  DropdownMenuItem(value: 'bank', child: Text('Bank Transfer')),
-                  DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                ],
+                items: methodItems,
                 onChanged: isSubmitting
                     ? null
                     : (val) {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../theme/brand.dart';
+import 'admin_shell.dart';
 import 'register_screen.dart';
 import 'farmer_shell.dart';
 import 'owner_shell.dart';
@@ -75,9 +77,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     MaterialPageRoute(
                         builder: (_) =>
-                            role == 'owner' || role == 'admin'
-                                ? const OwnerShell()
-                                : const FarmerShell(),
+                            role == 'admin'
+                                ? const AdminShell()
+                                : role == 'owner'
+                                    ? const OwnerShell()
+                                    : const FarmerShell(),
                     ),
                 );
 
@@ -147,36 +151,75 @@ class _LoginScreenState extends State<LoginScreen> {
                                     children: [
 
                                         // =================================
-                                        // APP ICON
+                                        // APP LOGO
                                         // =================================
 
-                                        const CircleAvatar(
-                                            radius: 42,
-
-                                            child: Icon(
-                                                Icons.agriculture,
-                                                size: 44,
+                                        Container(
+                                            width: 96,
+                                            height: 96,
+                                            padding: const EdgeInsets.all(10),
+                                            decoration: BoxDecoration(
+                                                color: Brand.softGreen,
+                                                borderRadius: BorderRadius.circular(24),
+                                                border: Border.all(
+                                                    color: Brand.borderColor,
+                                                ),
+                                            ),
+                                            child: Image.asset(
+                                                Brand.logoTransparent,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) => const Icon(
+                                                    Icons.agriculture_rounded,
+                                                    size: 48,
+                                                    color: Brand.primaryGreen,
+                                                ),
                                             ),
                                         ),
 
-                                        const SizedBox(height: 15),
+                                        const SizedBox(height: 14),
 
 
                                         // =================================
-                                        // APP TITLE
+                                        // APP TITLE & TAGLINES
                                         // =================================
 
                                         const Text(
-                                            'Agriculture Equipment',
-
+                                            Brand.appName,
                                             style: TextStyle(
-                                                fontSize: 25,
-                                                fontWeight:
-                                                    FontWeight.bold,
+                                                fontSize: 26,
+                                                fontWeight: FontWeight.w700,
+                                                color: Brand.primaryGreen,
+                                            ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        const Text(
+                                            Brand.nepaliName,
+                                            style: TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w600,
+                                                color: Brand.earthBrown,
+                                            ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        const Text(
+                                            Brand.nepaliTagline,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                                fontSize: 13,
+                                                color: Brand.secondaryGreen,
+                                                fontWeight: FontWeight.w500,
+                                            ),
+                                        ),
+                                        const Text(
+                                            Brand.englishTagline,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: Brand.textSecondary,
                                             ),
                                         ),
 
-                                        const SizedBox(height: 25),
+                                        const SizedBox(height: 22),
 
 
                                         // =================================
@@ -291,6 +334,36 @@ class _LoginScreenState extends State<LoginScreen> {
                                             child: const Text(
                                                 'Create an account'
                                             ),
+                                        ),
+
+                                        TextButton(
+                                            onPressed: () async {
+                                                final messenger = ScaffoldMessenger.of(context);
+                                                final email = emailController.text.trim();
+                                                if (email.isEmpty) {
+                                                    messenger.showSnackBar(
+                                                        const SnackBar(
+                                                            content: Text('Enter your email above first'),
+                                                        ),
+                                                    );
+                                                    return;
+                                                }
+                                                try {
+                                                    await ApiService.resetPassword(email);
+                                                    if (!mounted) return;
+                                                    messenger.showSnackBar(
+                                                        const SnackBar(
+                                                            content: Text('Password reset email sent if account exists.'),
+                                                        ),
+                                                    );
+                                                } catch (e) {
+                                                    if (!mounted) return;
+                                                    messenger.showSnackBar(
+                                                        SnackBar(content: Text('Reset failed: $e')),
+                                                    );
+                                                }
+                                            },
+                                            child: const Text('Forgot password?'),
                                         ),
                                     ],
                                 ),

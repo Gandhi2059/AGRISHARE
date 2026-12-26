@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../theme/brand.dart';
+import 'admin_shell.dart';
 import 'farmer_shell.dart';
 import 'owner_shell.dart';
 
@@ -79,9 +81,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(
-            builder: (_) => userRole == 'owner' || userRole == 'admin'
-                ? const OwnerShell()
-                : const FarmerShell(),
+            builder: (_) => userRole == 'admin'
+                ? const AdminShell()
+                : userRole == 'owner'
+                    ? const OwnerShell()
+                    : const FarmerShell(),
           ),
           (route) => false,
         );
@@ -119,7 +123,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Account'),
+        title: const Text('Create ${Brand.appName} Account'),
       ),
 
       body: Form(
@@ -128,6 +132,52 @@ class _RegisterScreenState extends State<RegisterScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Brand.softGreen,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Brand.borderColor),
+                  ),
+                  child: Image.asset(
+                    Brand.logoTransparent,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.agriculture_rounded,
+                      color: Brand.primaryGreen,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${Brand.appName} • ${Brand.nepaliName}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Brand.primaryGreen,
+                        ),
+                      ),
+                      Text(
+                        Brand.nepaliTagline,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Brand.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             // FULL NAME
             TextFormField(
               controller: nameController,

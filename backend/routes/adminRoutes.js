@@ -16,7 +16,12 @@ router.put("/equipment/:id/approve", controller.approveEquipment);
 router.put("/equipment/:id/reject", controller.rejectEquipment);
 router.get("/bookings", controller.getAllBookings);
 router.get("/payments", controller.getAllPayments);
+router.get("/reviews", controller.getReviews);
+router.delete("/reviews/:id", controller.deleteReview);
 router.get("/reports", controller.getReports);
 router.put("/reports/:id/status", controller.updateReportStatus);
+router.get("/verifications/:id/document-url", controller.getVerificationDocumentUrl);
+router.put("/verifications/:id", controller.updateVerificationStatus);
+router.get("/audit-logs", controller.getAuditLogs);
 
 module.exports = router;

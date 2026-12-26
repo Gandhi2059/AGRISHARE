@@ -1,4 +1,4 @@
-const path = require("path");
+const crypto = require("crypto");
 const {
     supabaseAdmin,
     ensureSupabaseConfigured
@@ -13,6 +13,7 @@ const {
     escapePostgrestSearch,
     parseBooleanFlag
 } = require("../utils/validation");
+const { detectAllowedImageType } = require("../utils/fileSignature");
 
 const EQUIPMENT_BUCKET = "equipment-images";
 
@@ -34,7 +35,7 @@ const enrichEquipmentRows = async (rows) => {
     const [imagesRes, reviewsRes, ownersRes] = await Promise.all([
         supabaseAdmin
             .from("equipment_images")
-            .select("equipment_id, storage_path, is_primary, display_order")
+            .select("id, equipment_id, storage_path, is_primary, display_order")
             .in("equipment_id", equipmentIds)
             .order("is_primary", { ascending: false })
             .order("display_order", { ascending: true }),
@@ -103,13 +104,21 @@ const enrichEquipmentRows = async (rows) => {
 };
 
 const uploadEquipmentImage = async (ownerId, equipmentId, file) => {
-    const ext = path.extname(file.originalname || "").toLowerCase() || ".jpg";
-    const storagePath = `${ownerId}/${equipmentId}/photo-${Date.now()}${ext}`;
+    const detected = detectAllowedImageType(file.buffer);
+    if (!detected) {
+        const err = new Error(
+            "Invalid image file signature. Upload a valid JPEG, PNG, or WebP image."
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const storagePath = `${ownerId}/${equipmentId}/photo-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${detected.ext}`;
 
     const { error: uploadError } = await supabaseAdmin.storage
         .from(EQUIPMENT_BUCKET)
         .upload(storagePath, file.buffer, {
-            contentType: file.mimetype || "image/jpeg",
+            contentType: detected.mime,
             upsert: false
         });
 
@@ -218,14 +227,31 @@ const getEquipment = async (req, res, next) => {
             status = "",
             province = "",
             district = "",
-            municipality = ""
+            municipality = "",
+            min_price = "",
+            max_price = "",
+            sort = "newest"
         } = req.query;
 
         let query = supabaseAdmin
             .from("equipment")
             .select("*")
-            .eq("listing_status", "approved")
-            .order("created_at", { ascending: false });
+            .eq("listing_status", "approved");
+
+        const normalizedSort = String(sort || "newest").trim().toLowerCase();
+        if (normalizedSort === "price_low") {
+            query = query
+                .order("price_per_day", { ascending: true })
+                .order("price_per_hour", { ascending: true });
+        } else if (normalizedSort === "price_high") {
+            query = query
+                .order("price_per_day", { ascending: false })
+                .order("price_per_hour", { ascending: false });
+        } else if (normalizedSort === "name") {
+            query = query.order("name", { ascending: true });
+        } else {
+            query = query.order("created_at", { ascending: false });
+        }
 
         if (status && String(status).trim() !== "") {
             const parsedStatus = parseBooleanFlag(status, null);
@@ -259,7 +285,30 @@ const getEquipment = async (req, res, next) => {
         const { data, error } = await query;
         if (error) throw error;
 
-        const enriched = await enrichEquipmentRows(data);
+        // Apply price range against the listing's effective rental rate
+        // (supports daily-only, hourly-only, and both cleanly).
+        const parsedMin = min_price !== "" && min_price !== undefined ? Number(min_price) : null;
+        const parsedMax = max_price !== "" && max_price !== undefined ? Number(max_price) : null;
+        let filteredRows = data || [];
+
+        if (parsedMin !== null && Number.isFinite(parsedMin) && parsedMin >= 0) {
+            filteredRows = filteredRows.filter((item) => {
+                const effective = Number(item.price_per_day) > 0
+                    ? Number(item.price_per_day)
+                    : Number(item.price_per_hour || 0);
+                return effective >= parsedMin;
+            });
+        }
+        if (parsedMax !== null && Number.isFinite(parsedMax) && parsedMax >= 0) {
+            filteredRows = filteredRows.filter((item) => {
+                const effective = Number(item.price_per_day) > 0
+                    ? Number(item.price_per_day)
+                    : Number(item.price_per_hour || 0);
+                return effective <= parsedMax;
+            });
+        }
+
+        const enriched = await enrichEquipmentRows(filteredRows);
         return res.json(enriched);
     } catch (error) {
         return next(error);
@@ -354,8 +403,23 @@ const createEquipment = async (req, res, next) => {
         if (insertError) throw insertError;
 
         let imagePath = clean(req.body.image_path);
+        let uploadedPath = null;
+        if (imagePath && !/^https?:\/\//i.test(imagePath)) {
+            if (imagePath.includes("..") || !imagePath.startsWith(`${req.user.id}/`)) {
+                await supabaseAdmin.from("equipment").delete().eq("id", created.id);
+                return res.status(403).json({
+                    message: "Image path must belong to your own storage folder"
+                });
+            }
+        }
         if (req.file) {
-            imagePath = await uploadEquipmentImage(req.user.id, created.id, req.file);
+            try {
+                imagePath = await uploadEquipmentImage(req.user.id, created.id, req.file);
+                uploadedPath = imagePath;
+            } catch (uploadErr) {
+                await supabaseAdmin.from("equipment").delete().eq("id", created.id);
+                throw uploadErr;
+            }
         }
 
         if (imagePath) {
@@ -368,7 +432,12 @@ const createEquipment = async (req, res, next) => {
                     display_order: 0
                 });
 
-            if (imgError) throw imgError;
+            if (imgError) {
+                if (uploadedPath) {
+                    await supabaseAdmin.storage.from(EQUIPMENT_BUCKET).remove([uploadedPath]);
+                }
+                throw imgError;
+            }
         }
 
         const [enriched] = await enrichEquipmentRows([created]);
@@ -426,8 +495,17 @@ const updateEquipment = async (req, res, next) => {
         if (updateError) throw updateError;
 
         let newImagePath = clean(req.body.image_path);
+        let uploadedNewPath = null;
+        if (newImagePath && !/^https?:\/\//i.test(newImagePath)) {
+            if (newImagePath.includes("..") || !newImagePath.startsWith(`${existing.owner_id}/`)) {
+                return res.status(403).json({
+                    message: "Image path must belong to the equipment owner's storage folder"
+                });
+            }
+        }
         if (req.file) {
             newImagePath = await uploadEquipmentImage(existing.owner_id, id, req.file);
+            uploadedNewPath = newImagePath;
         }
 
         if (newImagePath) {
@@ -446,7 +524,12 @@ const updateEquipment = async (req, res, next) => {
                     display_order: 0
                 });
 
-            if (imgError) throw imgError;
+            if (imgError) {
+                if (uploadedNewPath) {
+                    await supabaseAdmin.storage.from(EQUIPMENT_BUCKET).remove([uploadedNewPath]);
+                }
+                throw imgError;
+            }
         }
 
         const [enriched] = await enrichEquipmentRows([updated]);
@@ -516,12 +599,353 @@ const deleteEquipment = async (req, res, next) => {
     }
 };
 
+// =============================================================================
+// EQUIPMENT AVAILABILITY & BLACKOUT WINDOWS
+// =============================================================================
+const getEquipmentAvailability = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { id } = req.params;
+        if (!isUuid(id)) {
+            return res.status(400).json({ message: "Invalid equipment ID" });
+        }
+
+        const [blackoutsRes, bookedRes] = await Promise.all([
+            supabaseAdmin
+                .from("equipment_availability")
+                .select("id, equipment_id, start_at, end_at, is_available, reason, created_at")
+                .eq("equipment_id", id)
+                .order("start_at", { ascending: true }),
+            supabaseAdmin
+                .from("bookings")
+                .select("id, start_at, end_at, status")
+                .eq("equipment_id", id)
+                .in("status", ["pending", "confirmed"])
+                .order("start_at", { ascending: true })
+        ]);
+
+        if (blackoutsRes.error) throw blackoutsRes.error;
+        if (bookedRes.error) throw bookedRes.error;
+
+        return res.json({
+            equipment_id: id,
+            blackout_windows: blackoutsRes.data || [],
+            active_bookings: bookedRes.data || []
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const addEquipmentBlackout = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { id } = req.params;
+        if (!isUuid(id)) {
+            return res.status(400).json({ message: "Invalid equipment ID" });
+        }
+
+        const { data: eq, error: eqError } = await supabaseAdmin
+            .from("equipment")
+            .select("id, owner_id")
+            .eq("id", id)
+            .single();
+
+        if (eqError || !eq) {
+            return res.status(404).json({ message: "Equipment not found" });
+        }
+
+        if (req.user.role !== "admin" && eq.owner_id !== req.user.id) {
+            return res.status(403).json({
+                message: "You can only manage availability for your own equipment"
+            });
+        }
+
+        const start = new Date(req.body?.start_at);
+        const end = new Date(req.body?.end_at);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+            return res.status(400).json({
+                message: "Valid start_at and end_at (with end after start) are required"
+            });
+        }
+
+        const { data: created, error } = await supabaseAdmin
+            .from("equipment_availability")
+            .insert({
+                equipment_id: id,
+                start_at: start.toISOString(),
+                end_at: end.toISOString(),
+                is_available: false,
+                reason: clean(req.body?.reason)
+            })
+            .select("*")
+            .single();
+
+        if (error) throw error;
+
+        return res.status(201).json({
+            message: "Availability blackout added",
+            blackout: created
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const deleteEquipmentBlackout = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { id, blackoutId } = req.params;
+        if (!isUuid(id) || !isUuid(blackoutId)) {
+            return res.status(400).json({ message: "Invalid ID" });
+        }
+
+        const { data: eq, error: eqError } = await supabaseAdmin
+            .from("equipment")
+            .select("id, owner_id")
+            .eq("id", id)
+            .single();
+
+        if (eqError || !eq) {
+            return res.status(404).json({ message: "Equipment not found" });
+        }
+
+        if (req.user.role !== "admin" && eq.owner_id !== req.user.id) {
+            return res.status(403).json({
+                message: "You can only manage availability for your own equipment"
+            });
+        }
+
+        const { error } = await supabaseAdmin
+            .from("equipment_availability")
+            .delete()
+            .eq("id", blackoutId)
+            .eq("equipment_id", id);
+
+        if (error) throw error;
+        return res.json({ message: "Availability blackout removed" });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// =============================================================================
+// GET AVAILABLE FILTER LOCATIONS FROM APPROVED EQUIPMENT (PUBLIC)
+// =============================================================================
+const getEquipmentLocations = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { data, error } = await supabaseAdmin
+            .from("equipment")
+            .select("province, district, municipality, type")
+            .eq("listing_status", "approved")
+            .eq("is_available", true);
+
+        if (error) throw error;
+
+        const uniqSorted = (vals) =>
+            [...new Set(vals.map((v) => (typeof v === "string" ? v.trim() : "")).filter(Boolean))].sort(
+                (a, b) => a.localeCompare(b)
+            );
+
+        const rows = data || [];
+        return res.json({
+            provinces: uniqSorted(rows.map((r) => r.province)),
+            districts: uniqSorted(rows.map((r) => r.district)),
+            municipalities: uniqSorted(rows.map((r) => r.municipality)),
+            categories: uniqSorted(rows.map((r) => r.type))
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+// =============================================================================
+// EQUIPMENT IMAGE GALLERY MANAGEMENT (OWNER / ADMIN)
+// =============================================================================
+const MAX_IMAGES_PER_EQUIPMENT = 8;
+
+const addEquipmentImage = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { id } = req.params;
+        if (!isUuid(id)) {
+            return res.status(400).json({ message: "Invalid equipment ID" });
+        }
+
+        const { data: eq, error: eqError } = await supabaseAdmin
+            .from("equipment")
+            .select("id, owner_id")
+            .eq("id", id)
+            .single();
+
+        if (eqError || !eq) {
+            return res.status(404).json({ message: "Equipment not found" });
+        }
+
+        if (req.user.role !== "admin" && eq.owner_id !== req.user.id) {
+            return res.status(403).json({
+                message: "You can only manage images for your own equipment"
+            });
+        }
+
+        const { data: existingImages, error: listErr } = await supabaseAdmin
+            .from("equipment_images")
+            .select("id, is_primary, display_order")
+            .eq("equipment_id", id)
+            .order("display_order", { ascending: true });
+
+        if (listErr) throw listErr;
+
+        if ((existingImages || []).length >= MAX_IMAGES_PER_EQUIPMENT) {
+            return res.status(400).json({
+                message: `Maximum of ${MAX_IMAGES_PER_EQUIPMENT} images allowed per listing`
+            });
+        }
+
+        let storagePath = clean(req.body?.image_path);
+        let uploadedPath = null;
+
+        if (req.file) {
+            storagePath = await uploadEquipmentImage(eq.owner_id, id, req.file);
+            uploadedPath = storagePath;
+        } else if (storagePath && !/^https?:\/\//i.test(storagePath)) {
+            if (storagePath.includes("..") || !storagePath.startsWith(`${eq.owner_id}/`)) {
+                return res.status(403).json({
+                    message: "Image path must belong to the equipment owner's storage folder"
+                });
+            }
+        }
+
+        if (!storagePath) {
+            return res.status(400).json({ message: "An image file or image_path is required" });
+        }
+
+        const hasPrimary = (existingImages || []).some((img) => img.is_primary);
+        const maxOrder = (existingImages || []).reduce(
+            (max, img) => Math.max(max, Number(img.display_order || 0)),
+            -1
+        );
+
+        const { data: created, error: insertErr } = await supabaseAdmin
+            .from("equipment_images")
+            .insert({
+                equipment_id: id,
+                storage_path: storagePath,
+                is_primary: !hasPrimary,
+                display_order: maxOrder + 1
+            })
+            .select("id, equipment_id, storage_path, is_primary, display_order, created_at")
+            .single();
+
+        if (insertErr) {
+            if (uploadedPath) {
+                await supabaseAdmin.storage.from(EQUIPMENT_BUCKET).remove([uploadedPath]);
+            }
+            throw insertErr;
+        }
+
+        return res.status(201).json({
+            message: "Image added successfully",
+            image: {
+                ...created,
+                public_url: resolvePublicImageUrl(created.storage_path)
+            }
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const deleteEquipmentImage = async (req, res, next) => {
+    try {
+        ensureSupabaseConfigured();
+
+        const { id, imageId } = req.params;
+        if (!isUuid(id) || !isUuid(imageId)) {
+            return res.status(400).json({ message: "Invalid ID" });
+        }
+
+        const { data: eq, error: eqError } = await supabaseAdmin
+            .from("equipment")
+            .select("id, owner_id")
+            .eq("id", id)
+            .single();
+
+        if (eqError || !eq) {
+            return res.status(404).json({ message: "Equipment not found" });
+        }
+
+        if (req.user.role !== "admin" && eq.owner_id !== req.user.id) {
+            return res.status(403).json({
+                message: "You can only delete images for your own equipment"
+            });
+        }
+
+        const { data: target, error: findErr } = await supabaseAdmin
+            .from("equipment_images")
+            .select("id, storage_path, is_primary")
+            .eq("id", imageId)
+            .eq("equipment_id", id)
+            .maybeSingle();
+
+        if (findErr) throw findErr;
+        if (!target) {
+            return res.status(404).json({ message: "Image not found" });
+        }
+
+        const { error: delErr } = await supabaseAdmin
+            .from("equipment_images")
+            .delete()
+            .eq("id", imageId)
+            .eq("equipment_id", id);
+
+        if (delErr) throw delErr;
+
+        if (target.storage_path && !/^https?:\/\//i.test(target.storage_path)) {
+            await supabaseAdmin.storage.from(EQUIPMENT_BUCKET).remove([target.storage_path]);
+        }
+
+        if (target.is_primary) {
+            const { data: nextImg } = await supabaseAdmin
+                .from("equipment_images")
+                .select("id")
+                .eq("equipment_id", id)
+                .order("display_order", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+
+            if (nextImg?.id) {
+                await supabaseAdmin
+                    .from("equipment_images")
+                    .update({ is_primary: true })
+                    .eq("id", nextImg.id);
+            }
+        }
+
+        return res.json({ message: "Image deleted successfully" });
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     getEquipment,
+    getEquipmentLocations,
     getEquipmentById,
     getMyEquipment,
     createEquipment,
     updateEquipment,
     deleteEquipment,
+    addEquipmentImage,
+    deleteEquipmentImage,
+    getEquipmentAvailability,
+    addEquipmentBlackout,
+    deleteEquipmentBlackout,
     validateEquipmentPayload
 };

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1B5E20" />
+  <meta name="description" content="Krishi Sathi (कृषि साथी) Admin Console — Your Farm. Your Machinery. Our Community." />
+  <title>Krishi Sathi Admin — कृषि साथी</title>
+  <link rel="icon" type="image/png" href="/admin/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin/styles.css" />
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="login-wrapper">
+    <div class="login-card">
+      <div class="brand-logo-wrap">
+        <img src="/admin/logo.png" alt="Krishi Sathi Logo" class="brand-logo" />
+      </div>
+      <h1>Krishi Sathi</h1>
+      <div class="brand-nepali">कृषि साथी • Admin Console</div>
+      <p class="subtitle">सँगै कृषि, सँगै समृद्धि।<br /><span class="en-tagline">Your Farm. Your Machinery. Our Community.</span></p>
+      <form id="login-form">
+        <label for="email">Admin Email</label>
+        <input id="email" type="email" required placeholder="admin@example.com" autocomplete="username" />
+
+        <label for="password">Password</label>
+        <input id="password" type="password" required placeholder="Enter password" autocomplete="current-password" />
+
+        <div id="login-error" class="alert error hidden"></div>
+        <button id="login-btn" type="submit" class="btn primary full">Sign In to Admin Panel</button>
+      </form>
+      <p class="login-note">Only active accounts with the <strong>admin</strong> role can access this dashboard.</p>
+    </div>
+  </div>
+
+  <!-- DASHBOARD SHELL -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand-logo-wrap small">
+            <img src="/admin/logo.png" alt="Krishi Sathi" class="brand-logo small" />
+          </div>
+          <div>
+            <div class="brand-title">Krishi Sathi</div>
+            <div class="brand-sub">कृषि साथी • Admin</div>
+          </div>
+        </div>
+        <button class="icon-btn mobile-only" id="close-sidebar" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button data-tab="overview" class="nav-item active">Overview</button>
+        <button data-tab="users" class="nav-item">Users</button>
+        <button data-tab="equipment" class="nav-item">Equipment</button>
+        <button data-tab="verifications" class="nav-item">Verifications</button>
+        <button data-tab="bookings" class="nav-item">Bookings</button>
+        <button data-tab="payments" class="nav-item">Payments (0% Fee)</button>
+        <button data-tab="complaints" class="nav-item">Complaints</button>
+        <button data-tab="reviews" class="nav-item">Reviews</button>
+        <button data-tab="audit" class="nav-item">Audit Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="admin-profile" class="admin-profile"></div>
+        <button id="logout-btn" class="btn outline full">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="open-sidebar" aria-label="Open menu">&#9776;</button>
+          <h2 id="page-title">Overview</h2>
+        </div>
+        <div class="topbar-actions">
+          <span class="pill accent">0% Commission Model</span>
+          <button id="refresh-btn" class="btn outline">Refresh</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden"></div>
+
+      <section id="content-area" class="content-area">
+        <div class="loading">Loading Krishi Sathi dashboard...</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="modal-title">Action</h3>
+      <p id="modal-desc" class="subtitle"></p>
+      <textarea id="modal-input" rows="3" placeholder="Enter reason or notes..."></textarea>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn outline">Cancel</button>
+        <button id="modal-confirm" class="btn primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/admin/app.js"></script>
+</body>
+</html>

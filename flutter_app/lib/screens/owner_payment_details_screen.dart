@@ -161,7 +161,7 @@ class _OwnerPaymentDetailsScreenState extends State<OwnerPaymentDetailsScreen> {
                             SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                '0% AgriShare Commission — Farmers scan your auto-generated QR and pay you directly.',
+                                '0% Krishi Sathi Commission — Farmers use your manual payment reference QR and account details to pay you directly.',
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                             ),
@@ -177,11 +177,17 @@ class _OwnerPaymentDetailsScreenState extends State<OwnerPaymentDetailsScreen> {
                             child: Column(
                               children: [
                                 const Text(
-                                  'Your Auto-Generated AgriShare QR',
+                                  'Manual Payment Reference QR (Preview)',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Encodes Krishi Sathi JSON reference data (not a wallet-native EMVCo/NepalQR code).',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
                                 ),
                                 const SizedBox(height: 12),
                                 QrImageView(

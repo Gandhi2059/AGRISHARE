@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/api_service.dart';
+import '../theme/brand.dart';
 import 'equipment_details_screen.dart';
 import 'find_equipment_screen.dart';
 
@@ -450,17 +451,55 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF8),
+      backgroundColor: Brand.surfaceTint,
 
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: Colors.green.shade700,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'AgriShare',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+        backgroundColor: Brand.primaryGreen,
+        foregroundColor: Brand.white,
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Brand.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Image.asset(
+                Brand.logoTransparent,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.agriculture_rounded,
+                  size: 20,
+                  color: Brand.primaryGreen,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  Brand.appName,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.white,
+                  ),
+                ),
+                Text(
+                  Brand.nepaliName,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: Brand.accentOrange,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
 

@@ -35,12 +35,44 @@ const upload = multer({
 });
 
 router.get("/", controller.getEquipment);
+router.get("/locations", controller.getEquipmentLocations);
 
 router.get(
     "/owner/mine",
     authenticate,
     authorize("owner", "admin"),
     controller.getMyEquipment
+);
+
+router.post(
+    "/:id/images",
+    authenticate,
+    authorize("owner", "admin"),
+    upload.single("image"),
+    controller.addEquipmentImage
+);
+
+router.delete(
+    "/:id/images/:imageId",
+    authenticate,
+    authorize("owner", "admin"),
+    controller.deleteEquipmentImage
+);
+
+router.get("/:id/availability", controller.getEquipmentAvailability);
+
+router.post(
+    "/:id/availability",
+    authenticate,
+    authorize("owner", "admin"),
+    controller.addEquipmentBlackout
+);
+
+router.delete(
+    "/:id/availability/:blackoutId",
+    authenticate,
+    authorize("owner", "admin"),
+    controller.deleteEquipmentBlackout
 );
 
 router.get("/:id", optionalAuthenticate, controller.getEquipmentById);

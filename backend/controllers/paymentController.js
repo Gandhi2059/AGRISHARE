@@ -6,6 +6,71 @@ const { isUuid, clean } = require("../utils/validation");
 
 const VALID_METHODS = ["khalti", "esewa", "bank", "fonepay"];
 
+const isBookingExpired = (booking) => {
+    if (!booking) return false;
+    if (booking.status === "expired") return true;
+    if (booking.status === "pending" && booking.expires_at) {
+        const expiresAtMs = new Date(booking.expires_at).getTime();
+        if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+            return true;
+        }
+    }
+    return false;
+};
+
+const validateConfirmedPayableBooking = (booking, actionLabel = "paid") => {
+    if (isBookingExpired(booking)) {
+        return {
+            status: 400,
+            message: `Expired bookings cannot be ${actionLabel}`
+        };
+    }
+
+    if (booking.status !== "confirmed") {
+        const messages = {
+            pending: `Booking must be confirmed by the owner before it can be ${actionLabel}`,
+            cancelled: `Cancelled bookings cannot be ${actionLabel}`,
+            rejected: `Rejected bookings cannot be ${actionLabel}`,
+            completed: `Completed bookings cannot generate new payments or be ${actionLabel}`
+        };
+        return {
+            status: 400,
+            message:
+                messages[booking.status] ||
+                `Booking status '${booking.status}' is not eligible for payment`
+        };
+    }
+
+    if (booking.payment_status === "paid") {
+        return {
+            status: 409,
+            message: "This booking has already been confirmed as paid"
+        };
+    }
+
+    return null;
+};
+
+const ownerSupportsMethod = (ownerAccount, method) => {
+    if (!ownerAccount) return false;
+    if (method === "owner_qr") return true;
+    switch (method) {
+        case "khalti":
+            return Boolean(clean(ownerAccount.khalti_id));
+        case "esewa":
+            return Boolean(clean(ownerAccount.esewa_id));
+        case "fonepay":
+            return Boolean(clean(ownerAccount.fonepay_id));
+        case "bank":
+            return Boolean(
+                clean(ownerAccount.bank_name) &&
+                    clean(ownerAccount.bank_account_number)
+            );
+        default:
+            return false;
+    }
+};
+
 const resolvePrimaryAccountIdentifier = (account) => {
     if (!account) return "";
     switch (account.preferred_method) {
@@ -208,9 +273,13 @@ const getBookingPaymentQr = async (req, res, next) => {
             });
         }
 
-        if (booking.status === "cancelled") {
-            return res.status(400).json({
-                message: "Cancelled bookings cannot be paid"
+        const bookingErrorResponse = validateConfirmedPayableBooking(
+            booking,
+            "paid via QR"
+        );
+        if (bookingErrorResponse) {
+            return res.status(bookingErrorResponse.status).json({
+                message: bookingErrorResponse.message
             });
         }
 
@@ -230,7 +299,20 @@ const getBookingPaymentQr = async (req, res, next) => {
             });
         }
 
+        if (!ownerSupportsMethod(ownerAccount, ownerAccount.preferred_method)) {
+            return res.status(400).json({
+                message:
+                    "Equipment owner's configured payment account is incomplete."
+            });
+        }
+
         const amountNpr = Number(booking.total_price);
+        if (!Number.isFinite(amountNpr) || amountNpr <= 0) {
+            return res.status(400).json({
+                message: "Booking amount is invalid"
+            });
+        }
+
         const qrPayload = buildAgriShareQrPayload({
             account: ownerAccount,
             bookingId: booking.id,
@@ -263,8 +345,22 @@ const getBookingPaymentQr = async (req, res, next) => {
                 .select("*")
                 .single();
 
-            if (createPayError) throw createPayError;
-            payment = createdPayment;
+            if (createPayError) {
+                if (createPayError.code === "23505") {
+                    const { data: concurrentPayment } = await supabaseAdmin
+                        .from("payments")
+                        .select("*")
+                        .eq("booking_id", booking.id)
+                        .order("created_at", { ascending: false })
+                        .limit(1)
+                        .maybeSingle();
+                    payment = concurrentPayment;
+                } else {
+                    throw createPayError;
+                }
+            } else {
+                payment = createdPayment;
+            }
         }
 
         return res.json({
@@ -322,16 +418,38 @@ const submitBookingPayment = async (req, res, next) => {
             });
         }
 
-        if (booking.status === "cancelled") {
-            return res.status(400).json({
-                message: "Cancelled bookings cannot be paid"
+        const bookingErrorResponse = validateConfirmedPayableBooking(
+            booking,
+            "paid"
+        );
+        if (bookingErrorResponse) {
+            return res.status(bookingErrorResponse.status).json({
+                message: bookingErrorResponse.message
             });
         }
 
-        if (booking.payment_status === "paid") {
-            return res.status(409).json({
-                message: "This booking has already been confirmed as paid"
+        const amountNpr = Number(booking.total_price);
+        if (!Number.isFinite(amountNpr) || amountNpr <= 0) {
+            return res.status(400).json({
+                message: "Booking amount is invalid"
             });
+        }
+
+        // If client provides an amount, enforce exact match against authoritative booking total.
+        if (
+            req.body?.amount !== undefined &&
+            req.body?.amount !== null &&
+            String(req.body.amount).trim() !== ""
+        ) {
+            const suppliedAmount = Number(req.body.amount);
+            if (
+                !Number.isFinite(suppliedAmount) ||
+                Math.round(suppliedAmount * 100) !== Math.round(amountNpr * 100)
+            ) {
+                return res.status(400).json({
+                    message: `Payment amount must match the booking total (Rs. ${amountNpr})`
+                });
+            }
         }
 
         const { data: equipment, error: eqError } = await supabaseAdmin
@@ -344,12 +462,14 @@ const submitBookingPayment = async (req, res, next) => {
             return res.status(404).json({ message: "Equipment not found" });
         }
 
-        const { data: ownerAccount } = await supabaseAdmin
+        const { data: ownerAccount, error: accError } = await supabaseAdmin
             .from("owner_payment_accounts")
             .select("*")
             .eq("owner_id", equipment.owner_id)
             .eq("is_active", true)
             .maybeSingle();
+
+        if (accError) throw accError;
 
         const chosenMethod = clean(req.body?.payment_method)
             ? String(req.body.payment_method).trim().toLowerCase()
@@ -359,8 +479,21 @@ const submitBookingPayment = async (req, res, next) => {
             return res.status(400).json({ message: "Invalid payment method" });
         }
 
+        if (chosenMethod !== "cash") {
+            if (!ownerAccount) {
+                return res.status(400).json({
+                    message:
+                        "Equipment owner has not configured an active payment account yet"
+                });
+            }
+            if (!ownerSupportsMethod(ownerAccount, chosenMethod)) {
+                return res.status(400).json({
+                    message: `Equipment owner has not configured ${chosenMethod.toUpperCase()} payment details`
+                });
+            }
+        }
+
         const farmerReference = clean(req.body?.farmer_reference || req.body?.reference);
-        const amountNpr = Number(booking.total_price);
         const qrPayload = ownerAccount
             ? buildAgriShareQrPayload({
                   account: ownerAccount,
@@ -369,7 +502,7 @@ const submitBookingPayment = async (req, res, next) => {
               })
             : null;
 
-        const { data: existingPayment } = await supabaseAdmin
+        const { data: existingPayment, error: existingPayError } = await supabaseAdmin
             .from("payments")
             .select("*")
             .eq("booking_id", booking.id)
@@ -377,22 +510,61 @@ const submitBookingPayment = async (req, res, next) => {
             .limit(1)
             .maybeSingle();
 
+        if (existingPayError) throw existingPayError;
+
+        if (existingPayment?.status === "completed") {
+            return res.status(409).json({
+                message: "This booking has already been confirmed as paid"
+            });
+        }
+
+        if (existingPayment?.status === "submitted") {
+            return res.status(409).json({
+                message:
+                    "Payment has already been submitted for this booking and is awaiting owner confirmation."
+            });
+        }
+
         let payment;
-        if (existingPayment && existingPayment.status !== "completed") {
+        if (
+            existingPayment &&
+            ["awaiting_payment", "rejected", "failed"].includes(existingPayment.status)
+        ) {
+            // Conditional status update prevents concurrent duplicate submissions & notifications.
             const { data: updated, error: updateError } = await supabaseAdmin
                 .from("payments")
                 .update({
                     provider: chosenMethod,
                     farmer_reference: farmerReference,
                     qr_payload: qrPayload || existingPayment.qr_payload,
+                    amount: amountNpr,
+                    commission_amount: 0,
+                    recipient_amount: amountNpr,
                     status: "submitted",
                     rejection_reason: null
                 })
                 .eq("id", existingPayment.id)
+                .in("status", ["awaiting_payment", "rejected", "failed"])
                 .select("*")
-                .single();
+                .maybeSingle();
 
-            if (updateError) throw updateError;
+            if (updateError) {
+                if (updateError.code === "23505") {
+                    return res.status(409).json({
+                        message:
+                            "Payment has already been submitted for this booking and is awaiting owner confirmation."
+                    });
+                }
+                throw updateError;
+            }
+
+            if (!updated) {
+                return res.status(409).json({
+                    message:
+                        "Payment has already been submitted for this booking and is awaiting owner confirmation."
+                });
+            }
+
             payment = updated;
         } else {
             const { data: created, error: insertError } = await supabaseAdmin
@@ -412,7 +584,15 @@ const submitBookingPayment = async (req, res, next) => {
                 .select("*")
                 .single();
 
-            if (insertError) throw insertError;
+            if (insertError) {
+                if (insertError.code === "23505") {
+                    return res.status(409).json({
+                        message:
+                            "Payment has already been submitted for this booking and is awaiting owner confirmation."
+                    });
+                }
+                throw insertError;
+            }
             payment = created;
         }
 
@@ -477,17 +657,36 @@ const confirmOwnerPayment = async (req, res, next) => {
         }
 
         if (payment.status === "completed") {
+            if (action === "reject") {
+                return res.status(409).json({
+                    message: "Completed payments cannot be rejected"
+                });
+            }
             return res.json({
                 message: "Payment already confirmed",
                 payment
             });
         }
 
+        if (payment.status !== "submitted") {
+            return res.status(400).json({
+                message: `Only submitted payments awaiting confirmation can be ${action}ed (current status: ${payment.status})`
+            });
+        }
+
         const { data: booking } = await supabaseAdmin
             .from("bookings")
-            .select("id, equipment_id, farmer_id")
+            .select("id, equipment_id, farmer_id, status, expires_at")
             .eq("id", payment.booking_id)
             .single();
+
+        if (action === "confirm" && booking) {
+            if (isBookingExpired(booking) || booking.status !== "confirmed") {
+                return res.status(400).json({
+                    message: `Cannot confirm payment for booking with status '${booking.status}'`
+                });
+            }
+        }
 
         const { data: eq } = booking
             ? await supabaseAdmin
@@ -507,10 +706,16 @@ const confirmOwnerPayment = async (req, res, next) => {
                     confirmed_by: req.user.id
                 })
                 .eq("id", payment.id)
+                .eq("status", "submitted")
                 .select("*")
-                .single();
+                .maybeSingle();
 
             if (rejectError) throw rejectError;
+            if (!rejectedPayment) {
+                return res.status(409).json({
+                    message: "Payment status was already updated"
+                });
+            }
 
             await supabaseAdmin
                 .from("bookings")
@@ -540,10 +745,16 @@ const confirmOwnerPayment = async (req, res, next) => {
                 rejection_reason: null
             })
             .eq("id", payment.id)
+            .eq("status", "submitted")
             .select("*")
-            .single();
+            .maybeSingle();
 
         if (confirmError) throw confirmError;
+        if (!confirmedPayment) {
+            return res.status(409).json({
+                message: "Payment status was already updated"
+            });
+        }
 
         await supabaseAdmin
             .from("bookings")
@@ -574,14 +785,81 @@ const getMyPayments = async (req, res, next) => {
     try {
         ensureSupabaseConfigured();
 
-        const { data, error } = await supabaseAdmin
+        const { data: rows, error } = await supabaseAdmin
             .from("payments")
             .select("*")
             .or(`user_id.eq.${req.user.id},owner_id.eq.${req.user.id}`)
             .order("created_at", { ascending: false });
 
         if (error) throw error;
-        return res.json(data || []);
+        const payments = rows || [];
+        if (payments.length === 0) {
+            return res.json([]);
+        }
+
+        const bookingIds = [...new Set(payments.map((p) => p.booking_id).filter(Boolean))];
+        const profileIds = [
+            ...new Set(
+                payments
+                    .flatMap((p) => [p.user_id, p.owner_id])
+                    .filter(Boolean)
+            )
+        ];
+
+        const [bookingsRes, profilesRes] = await Promise.all([
+            bookingIds.length
+                ? supabaseAdmin
+                      .from("bookings")
+                      .select("id, equipment_id, status, rental_type, start_at, end_at")
+                      .in("id", bookingIds)
+                : { data: [], error: null },
+            profileIds.length
+                ? supabaseAdmin
+                      .from("profiles")
+                      .select("id, name")
+                      .in("id", profileIds)
+                : { data: [], error: null }
+        ]);
+
+        if (bookingsRes.error) throw bookingsRes.error;
+        if (profilesRes.error) throw profilesRes.error;
+
+        const eqIds = [
+            ...new Set((bookingsRes.data || []).map((b) => b.equipment_id).filter(Boolean))
+        ];
+        const eqRes = eqIds.length
+            ? await supabaseAdmin
+                  .from("equipment")
+                  .select("id, name, type")
+                  .in("id", eqIds)
+            : { data: [], error: null };
+
+        if (eqRes.error) throw eqRes.error;
+
+        const bookingMap = new Map((bookingsRes.data || []).map((b) => [b.id, b]));
+        const eqMap = new Map((eqRes.data || []).map((e) => [e.id, e]));
+        const profileMap = new Map((profilesRes.data || []).map((u) => [u.id, u.name]));
+
+        const enriched = payments.map((p) => {
+            const booking = bookingMap.get(p.booking_id);
+            const eq = booking ? eqMap.get(booking.equipment_id) : null;
+            const isFarmer = p.user_id === req.user.id;
+            const counterpartyId = isFarmer ? p.owner_id : p.user_id;
+
+            return {
+                ...p,
+                equipment_name: eq?.name || "Equipment",
+                equipment_type: eq?.type || "",
+                booking_status: booking?.status || null,
+                rental_type: booking?.rental_type || null,
+                start_at: booking?.start_at || null,
+                end_at: booking?.end_at || null,
+                counterparty_name: profileMap.get(counterpartyId) || (isFarmer ? "Owner" : "Farmer"),
+                direction: isFarmer ? "outgoing" : "incoming"
+            };
+        });
+
+        return res.json(enriched);
     } catch (error) {
         return next(error);
     }

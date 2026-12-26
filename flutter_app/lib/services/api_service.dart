@@ -119,6 +119,23 @@ class ApiService {
     return profile;
   }
 
+  static Future<Map<String, dynamic>> updateCurrentProfile({
+    String? name,
+    String? phone,
+  }) async {
+    final result = await _put('/auth/me', {
+      if (name != null) 'name': name.trim(),
+      if (phone != null) 'phone': phone.trim(),
+    });
+    final updated = Map<String, dynamic>.from(
+      (result is Map && result['user'] is Map) ? result['user'] as Map : {},
+    );
+    if (updated.isNotEmpty) {
+      _cacheProfile(updated);
+    }
+    return updated;
+  }
+
   // =========================================================
   // LOGOUT
   // =========================================================
@@ -360,6 +377,9 @@ class ApiService {
     String? province,
     String? district,
     String? municipality,
+    double? minPrice,
+    double? maxPrice,
+    String? sort,
   }) async {
     final queryParams = <String, String>{};
 
@@ -385,6 +405,15 @@ class ApiService {
     if (municipality != null && municipality.trim().isNotEmpty) {
       queryParams['municipality'] = municipality.trim();
     }
+    if (minPrice != null && minPrice >= 0) {
+      queryParams['min_price'] = minPrice.toString();
+    }
+    if (maxPrice != null && maxPrice >= 0) {
+      queryParams['max_price'] = maxPrice.toString();
+    }
+    if (sort != null && sort.trim().isNotEmpty) {
+      queryParams['sort'] = sort.trim();
+    }
 
     Uri uri = _uri('/equipment');
     if (queryParams.isNotEmpty) {
@@ -408,6 +437,30 @@ class ApiService {
 
   static Future<dynamic> equipmentById(String id) async {
     return _get('/equipment/$id');
+  }
+
+  static Future<Map<String, dynamic>> equipmentLocations() async {
+    final result = await _get('/equipment/locations');
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  static Future<dynamic> addEquipmentImage(
+    String equipmentId,
+    XFile image,
+  ) async {
+    final bytes = await image.readAsBytes();
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw Exception('Image must be 5 MB or smaller');
+    }
+    final storagePath = await _uploadImageToStorage(image, folderId: equipmentId);
+    return _post('/equipment/$equipmentId/images', {'image_path': storagePath});
+  }
+
+  static Future<dynamic> deleteEquipmentImage(
+    String equipmentId,
+    String imageId,
+  ) async {
+    return _delete('/equipment/$equipmentId/images/$imageId');
   }
 
   // =========================================================
@@ -448,7 +501,7 @@ class ApiService {
     }
 
     final bytes = await image.readAsBytes();
-    final filename = 'photo-${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final filename = 'photo-${DateTime.now().microsecondsSinceEpoch}.jpg';
     final storagePath = '$ownerUuid/$folderId/$filename';
 
     await _supabase.storage.from('equipment-images').uploadBinary(
@@ -582,6 +635,32 @@ class ApiService {
   }
 
   // =========================================================
+  // FARMER FARM LOCATION SHARING (CONSENT-BASED, NO BACKGROUND TRACKING)
+  // =========================================================
+
+  static Future<Map<String, dynamic>?> getBookingLocation(
+    String bookingId,
+  ) async {
+    final result = await _get('/bookings/$bookingId/location');
+    if (result is Map && result['location'] is Map) {
+      return Map<String, dynamic>.from(result['location'] as Map);
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>> saveBookingLocation(
+    String bookingId,
+    Map<String, dynamic> payload,
+  ) async {
+    final result = await _put('/bookings/$bookingId/location', payload);
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  static Future<dynamic> deleteBookingLocation(String bookingId) async {
+    return _delete('/bookings/$bookingId/location');
+  }
+
+  // =========================================================
   // DIRECT OWNER QR PAYMENTS (0% COMMISSION)
   // =========================================================
 
@@ -674,6 +753,14 @@ class ApiService {
     return _put('/notifications/read-all', {});
   }
 
+  static Future<void> resetPassword(String email) async {
+    try {
+      await _supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
+    } on AuthException catch (e) {
+      throw Exception(e.message);
+    }
+  }
+
   // =========================================================
   // REVIEWS
   // =========================================================
@@ -698,5 +785,280 @@ class ApiService {
         'comment': comment,
       },
     );
+  }
+
+  // =========================================================
+  // EQUIPMENT AVAILABILITY & BLACKOUT WINDOWS
+  // =========================================================
+
+  static Future<Map<String, dynamic>> getEquipmentAvailability(
+    String equipmentId,
+  ) async {
+    final result = await _get('/equipment/$equipmentId/availability');
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  static Future<dynamic> addEquipmentBlackout(
+    String equipmentId, {
+    required String startAt,
+    required String endAt,
+    String? reason,
+  }) async {
+    return _post('/equipment/$equipmentId/availability', {
+      'start_at': startAt,
+      'end_at': endAt,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+  }
+
+  static Future<dynamic> deleteEquipmentBlackout(
+    String equipmentId,
+    String blackoutId,
+  ) async {
+    return _delete('/equipment/$equipmentId/availability/$blackoutId');
+  }
+
+  // =========================================================
+  // COMPLAINTS
+  // =========================================================
+
+  static Future<dynamic> submitComplaint({
+    required String subject,
+    required String description,
+    String? bookingId,
+    String? equipmentId,
+    String? reportedUserId,
+  }) async {
+    return _post('/complaints', {
+      'subject': subject.trim(),
+      'description': description.trim(),
+      if (bookingId != null && bookingId.isNotEmpty) 'booking_id': bookingId,
+      if (equipmentId != null && equipmentId.isNotEmpty)
+        'equipment_id': equipmentId,
+      if (reportedUserId != null && reportedUserId.isNotEmpty)
+        'reported_user_id': reportedUserId,
+    });
+  }
+
+  static Future<List<dynamic>> myComplaints() async {
+    final result = await _get('/complaints/my');
+    return _extractList(result, 'complaints');
+  }
+
+  // =========================================================
+  // OWNER VERIFICATION DOCUMENTS (PRIVATE BUCKET)
+  // =========================================================
+
+  static Future<List<dynamic>> myVerifications() async {
+    final result = await _get('/verifications/my');
+    return _extractList(result, 'verifications');
+  }
+
+  static Future<dynamic> submitVerificationDocument({
+    required String documentType,
+    required XFile file,
+  }) async {
+    final uid = _userId ?? _supabase.auth.currentUser?.id;
+    if (uid == null) {
+      throw Exception('Authentication required');
+    }
+
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      throw Exception('Selected file is empty');
+    }
+    if (bytes.length > 10 * 1024 * 1024) {
+      throw Exception('Verification document must be 10 MB or smaller');
+    }
+
+    final lowerName = file.name.toLowerCase();
+    final isPdf = lowerName.endsWith('.pdf');
+    final isPng = lowerName.endsWith('.png');
+    final isWebp = lowerName.endsWith('.webp');
+    final isJpg = lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg');
+
+    if (!isPdf && !isPng && !isWebp && !isJpg) {
+      throw Exception('Only JPEG, PNG, WebP, or PDF documents are supported');
+    }
+
+    // Validate magic bytes client-side before uploading to private Storage bucket.
+    final bool validSig = isPdf
+        ? bytes.length >= 5 &&
+            bytes[0] == 0x25 &&
+            bytes[1] == 0x50 &&
+            bytes[2] == 0x44 &&
+            bytes[3] == 0x46 &&
+            bytes[4] == 0x2d
+        : isPng
+            ? bytes.length >= 8 &&
+                bytes[0] == 0x89 &&
+                bytes[1] == 0x50 &&
+                bytes[2] == 0x4e &&
+                bytes[3] == 0x47
+            : isWebp
+                ? bytes.length >= 12 &&
+                    bytes[0] == 0x52 &&
+                    bytes[1] == 0x49 &&
+                    bytes[2] == 0x46 &&
+                    bytes[3] == 0x46
+                : bytes.length >= 3 &&
+                    bytes[0] == 0xff &&
+                    bytes[1] == 0xd8 &&
+                    bytes[2] == 0xff;
+
+    if (!validSig) {
+      throw Exception('Invalid file content. Please select a valid image or PDF.');
+    }
+
+    final ext = isPdf ? '.pdf' : (isPng ? '.png' : (isWebp ? '.webp' : '.jpg'));
+    final contentType = isPdf
+        ? 'application/pdf'
+        : (isPng ? 'image/png' : (isWebp ? 'image/webp' : 'image/jpeg'));
+    final storagePath = '$uid/verify-${DateTime.now().microsecondsSinceEpoch}$ext';
+
+    await _supabase.storage.from('verification-documents').uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+
+    return _post('/verifications', {
+      'document_type': documentType.trim(),
+      'document_path': storagePath,
+    });
+  }
+
+  // =========================================================
+  // MAINTENANCE RECORDS
+  // =========================================================
+
+  static Future<List<dynamic>> getEquipmentMaintenance(
+    String equipmentId,
+  ) async {
+    final result = await _get('/maintenance/equipment/$equipmentId');
+    return _extractList(result, 'records');
+  }
+
+  static Future<dynamic> addMaintenanceRecord({
+    required String equipmentId,
+    required String description,
+    required String maintenanceDate,
+    String? nextServiceDate,
+    double? cost,
+  }) async {
+    return _post('/maintenance', {
+      'equipment_id': equipmentId,
+      'description': description.trim(),
+      'maintenance_date': maintenanceDate,
+      if (nextServiceDate != null && nextServiceDate.isNotEmpty)
+        'next_service_date': nextServiceDate,
+      if (cost != null) 'cost': cost,
+    });
+  }
+
+  static Future<dynamic> deleteMaintenanceRecord(String id) async {
+    return _delete('/maintenance/$id');
+  }
+
+  // =========================================================
+  // ADMIN APIS
+  // =========================================================
+
+  static Future<Map<String, dynamic>> adminDashboard() async {
+    final result = await _get('/admin/dashboard');
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  static Future<List<dynamic>> adminUsers() async {
+    final result = await _get('/admin/users');
+    return _extractList(result, 'users');
+  }
+
+  static Future<dynamic> adminUpdateUserStatus(
+    String userId, {
+    String? status,
+    bool? isVerified,
+  }) async {
+    return _put('/admin/users/$userId/status', {
+      if (status != null) 'status': status,
+      if (isVerified != null) 'is_verified': isVerified,
+    });
+  }
+
+  static Future<List<dynamic>> adminEquipment() async {
+    final result = await _get('/admin/equipment');
+    return _extractList(result, 'equipment');
+  }
+
+  static Future<dynamic> adminApproveEquipment(String equipmentId) async {
+    return _put('/admin/equipment/$equipmentId/approve', {});
+  }
+
+  static Future<dynamic> adminRejectEquipment(
+    String equipmentId,
+    String reason,
+  ) async {
+    return _put('/admin/equipment/$equipmentId/reject', {'reason': reason});
+  }
+
+  static Future<List<dynamic>> adminBookings() async {
+    final result = await _get('/admin/bookings');
+    return _extractList(result, 'bookings');
+  }
+
+  static Future<List<dynamic>> adminPayments() async {
+    final result = await _get('/admin/payments');
+    return _extractList(result, 'payments');
+  }
+
+  static Future<List<dynamic>> adminReviews() async {
+    final result = await _get('/admin/reviews');
+    return _extractList(result, 'reviews');
+  }
+
+  static Future<dynamic> adminDeleteReview(String reviewId) async {
+    return _delete('/admin/reviews/$reviewId');
+  }
+
+  static Future<Map<String, dynamic>> adminReports() async {
+    final result = await _get('/admin/reports');
+    return Map<String, dynamic>.from(result as Map);
+  }
+
+  static Future<dynamic> adminUpdateComplaint(
+    String complaintId, {
+    required String status,
+    String? notes,
+  }) async {
+    return _put('/admin/reports/$complaintId/status', {
+      'status': status,
+      if (notes != null && notes.trim().isNotEmpty) 'resolution_notes': notes.trim(),
+    });
+  }
+
+  static Future<dynamic> adminUpdateVerification(
+    String verificationId, {
+    required String status,
+    String? notes,
+  }) async {
+    return _put('/admin/verifications/$verificationId', {
+      'status': status,
+      if (notes != null && notes.trim().isNotEmpty) 'reviewer_notes': notes.trim(),
+    });
+  }
+
+  static Future<String?> adminVerificationDocumentUrl(
+    String verificationId,
+  ) async {
+    final result = await _get('/admin/verifications/$verificationId/document-url');
+    if (result is Map && result['url'] != null) {
+      return result['url'].toString();
+    }
+    return null;
+  }
+
+  static Future<List<dynamic>> adminAuditLogs() async {
+    final result = await _get('/admin/audit-logs');
+    return _extractList(result, 'logs');
   }
 }

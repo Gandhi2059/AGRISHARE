@@ -354,6 +354,19 @@ const updateBookingStatus = async (req, res, next) => {
             });
         }
 
+        if (
+            booking.status === "pending" &&
+            status === "confirmed" &&
+            booking.expires_at
+        ) {
+            const expiresAtMs = new Date(booking.expires_at).getTime();
+            if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+                return res.status(400).json({
+                    message: "This booking request has expired and cannot be confirmed"
+                });
+            }
+        }
+
         const updateFields = { status };
         if (status === "cancelled" && clean(cancellation_reason)) {
             updateFields.cancellation_reason = clean(cancellation_reason);

@@ -19,6 +19,10 @@ const {
     validateOwnerPaymentInput,
     buildAgriShareQrPayload
 } = require("../controllers/paymentController");
+const {
+    detectAllowedImageType,
+    detectAllowedDocumentType
+} = require("../utils/fileSignature");
 const authorize = require("../middleware/authorize");
 const { createRateLimiter } = require("../middleware/rateLimit");
 
@@ -148,6 +152,22 @@ test("validateOwnerPaymentInput and buildAgriShareQrPayload enforce 0% commissio
     assert.equal(parsedQr.amount_npr, 2500);
     assert.equal(parsedQr.recipient_name, "Hari Gurung");
     assert.equal(parsedQr.method, "bank");
+});
+
+test("fileSignature validates JPEG/PNG/WebP/PDF magic bytes and rejects spoofed buffers", () => {
+    const fakePng = Buffer.from("not-really-a-png-file");
+    assert.equal(detectAllowedImageType(fakePng), null);
+    assert.equal(detectAllowedDocumentType(fakePng), null);
+
+    const realJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    assert.deepEqual(detectAllowedImageType(realJpeg), { mime: "image/jpeg", ext: ".jpg" });
+
+    const realPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.deepEqual(detectAllowedImageType(realPng), { mime: "image/png", ext: ".png" });
+
+    const realPdf = Buffer.from("%PDF-1.7 test content");
+    assert.equal(detectAllowedImageType(realPdf), null);
+    assert.deepEqual(detectAllowedDocumentType(realPdf), { mime: "application/pdf", ext: ".pdf" });
 });
 
 // -----------------------------------------------------------------------------
@@ -365,7 +385,8 @@ test("Express app routes enforce auth, RBAC, and RPC booking error mapping", asy
                         data: {
                             id: "66666666-6666-4666-8666-666666666666",
                             equipment_id: "44444444-4444-4444-8444-444444444444",
-                            farmer_id: users["farmer-token"].id
+                            farmer_id: users["farmer-token"].id,
+                            status: "confirmed"
                         },
                         error: null
                     };
@@ -504,6 +525,12 @@ test("Express app routes enforce auth, RBAC, and RPC booking error mapping", asy
         const missing = await fetch(`${baseUrl}/api/does-not-exist`);
         assert.equal(missing.status, 404);
 
+        // Responsive Web Admin Dashboard is served at /admin/
+        const webAdmin = await fetch(`${baseUrl}/admin/`);
+        assert.equal(webAdmin.status, 200);
+        const webAdminHtml = await webAdmin.text();
+        assert.match(webAdminHtml, /Krishi Sathi Admin/);
+
         // Payment RBAC & 0% commission QR flow
         const farmerOwnerPay = await fetch(`${baseUrl}/api/payments/owner-details`, {
             headers: { Authorization: "Bearer farmer-token" }
@@ -554,6 +581,561 @@ test("Express app routes enforce auth, RBAC, and RPC booking error mapping", asy
         const confirmJson = await ownerConfirmPay.json();
         assert.equal(confirmJson.payment.status, "completed");
         assert.equal(confirmJson.payment.commission_amount, 0);
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+});
+
+// -----------------------------------------------------------------------------
+// 4. PAYMENT & BOOKING SECURITY TESTS
+// -----------------------------------------------------------------------------
+
+test("Payment security: confirmed-only QR, duplicate prevention, ownership & amount checks", async () => {
+    const farmerA = {
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "Ram",
+        email: "ram@gmail.com",
+        phone: "9800000000",
+        role: "farmer",
+        status: "active",
+        is_verified: false
+    };
+    const farmerB = {
+        id: "77777777-7777-4777-8777-777777777777",
+        name: "Sita",
+        email: "sita@gmail.com",
+        phone: "9800000001",
+        role: "farmer",
+        status: "active",
+        is_verified: false
+    };
+    const owner = {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Hari",
+        email: "owner@gmail.com",
+        phone: "9811111111",
+        role: "owner",
+        status: "active",
+        is_verified: true
+    };
+    const users = {
+        "farmer-a": farmerA,
+        "farmer-b": farmerB,
+        "owner-token": owner
+    };
+
+    const eqId = "44444444-4444-4444-8444-444444444444";
+    const pendingBookingId = "aaaaaaa1-1111-4111-8111-111111111111";
+    const confirmedBookingId = "bbbbbbb2-2222-4222-8222-222222222222";
+    const cancelledBookingId = "ccccccc3-3333-4333-8333-333333333333";
+    const completedBookingId = "ddddddd4-4444-4444-8444-444444444444";
+    const expiredBookingId = "eeeeeee5-5555-4555-8555-555555555555";
+
+    const bookings = new Map([
+        [
+            pendingBookingId,
+            {
+                id: pendingBookingId,
+                equipment_id: eqId,
+                farmer_id: farmerA.id,
+                total_price: 2500,
+                status: "pending",
+                payment_status: "unpaid",
+                expires_at: new Date(Date.now() + 86400000).toISOString()
+            }
+        ],
+        [
+            confirmedBookingId,
+            {
+                id: confirmedBookingId,
+                equipment_id: eqId,
+                farmer_id: farmerA.id,
+                total_price: 2500,
+                status: "confirmed",
+                payment_status: "unpaid",
+                expires_at: null
+            }
+        ],
+        [
+            cancelledBookingId,
+            {
+                id: cancelledBookingId,
+                equipment_id: eqId,
+                farmer_id: farmerA.id,
+                total_price: 2500,
+                status: "cancelled",
+                payment_status: "unpaid",
+                expires_at: null
+            }
+        ],
+        [
+            completedBookingId,
+            {
+                id: completedBookingId,
+                equipment_id: eqId,
+                farmer_id: farmerA.id,
+                total_price: 2500,
+                status: "completed",
+                payment_status: "paid",
+                expires_at: null
+            }
+        ],
+        [
+            expiredBookingId,
+            {
+                id: expiredBookingId,
+                equipment_id: eqId,
+                farmer_id: farmerA.id,
+                total_price: 2500,
+                status: "pending",
+                payment_status: "unpaid",
+                expires_at: new Date(Date.now() - 60000).toISOString()
+            }
+        ]
+    ]);
+
+    const payments = [];
+    const notifications = [];
+    let paySeq = 1;
+
+    const buildStatefulQuery = (table) => {
+        const state = { filters: [], method: "select", payload: null };
+        const matchRow = (row) =>
+            state.filters.every((f) => {
+                if (f.op === "eq") return row[f.col] === f.val;
+                if (f.op === "in") return f.val.includes(row[f.col]);
+                return true;
+            });
+
+        const execute = (single = false) => {
+            if (table === "profiles") {
+                const rows = Object.values(users).filter(matchRow);
+                return single
+                    ? { data: rows[0] || null, error: rows[0] ? null : { message: "Not found" } }
+                    : { data: rows, error: null };
+            }
+            if (table === "bookings") {
+                const all = [...bookings.values()];
+                const rows = all.filter(matchRow);
+                if (state.method === "update") {
+                    rows.forEach((r) => Object.assign(r, state.payload));
+                }
+                return single
+                    ? { data: rows[0] || null, error: rows[0] ? null : { message: "Not found" } }
+                    : { data: rows, error: null };
+            }
+            if (table === "equipment") {
+                const eq = { id: eqId, name: "Mahindra Tractor", owner_id: owner.id };
+                const matched = matchRow(eq) ? [eq] : [];
+                return single
+                    ? { data: matched[0] || null, error: matched[0] ? null : { message: "Not found" } }
+                    : { data: matched, error: null };
+            }
+            if (table === "owner_payment_accounts") {
+                const acc = {
+                    owner_id: owner.id,
+                    preferred_method: "esewa",
+                    account_holder_name: "Hari Gurung",
+                    esewa_id: "9811111111",
+                    khalti_id: null,
+                    fonepay_id: null,
+                    bank_name: null,
+                    bank_account_number: null,
+                    is_active: true
+                };
+                const matched = matchRow(acc) ? [acc] : [];
+                return single
+                    ? { data: matched[0] || null, error: null }
+                    : { data: matched, error: null };
+            }
+            if (table === "payments") {
+                if (state.method === "insert") {
+                    const row = {
+                        id: `88888888-8888-4888-8888-88888888880${paySeq++}`,
+                        created_at: new Date().toISOString(),
+                        ...state.payload
+                    };
+                    // Enforce partial unique index for active (submitted/completed) payments
+                    const hasActive = payments.some(
+                        (p) =>
+                            p.booking_id === row.booking_id &&
+                            ["submitted", "completed"].includes(p.status)
+                    );
+                    if (hasActive && ["submitted", "completed"].includes(row.status)) {
+                        return { data: null, error: { code: "23505", message: "duplicate key" } };
+                    }
+                    payments.push(row);
+                    return { data: row, error: null };
+                }
+                if (state.method === "update") {
+                    const matched = payments.filter(matchRow);
+                    if (matched.length === 0) {
+                        return single ? { data: null, error: null } : { data: [], error: null };
+                    }
+                    matched.forEach((p) => Object.assign(p, state.payload));
+                    return single ? { data: matched[0], error: null } : { data: matched, error: null };
+                }
+                const rows = [...payments].filter(matchRow).reverse();
+                return single ? { data: rows[0] || null, error: null } : { data: rows, error: null };
+            }
+            if (table === "notifications") {
+                if (state.method === "insert") {
+                    const items = Array.isArray(state.payload) ? state.payload : [state.payload];
+                    notifications.push(...items);
+                    return { data: items, error: null };
+                }
+                return { data: notifications, error: null };
+            }
+            return { data: [], error: null };
+        };
+
+        const builder = {
+            select: () => builder,
+            insert: (data) => {
+                state.method = "insert";
+                state.payload = data;
+                return builder;
+            },
+            update: (data) => {
+                state.method = "update";
+                state.payload = data;
+                return builder;
+            },
+            eq: (col, val) => {
+                state.filters.push({ op: "eq", col, val });
+                return builder;
+            },
+            in: (col, val) => {
+                state.filters.push({ op: "in", col, val });
+                return builder;
+            },
+            or: (expr) => {
+                state.orExpr = expr;
+                return builder;
+            },
+            order: () => builder,
+            limit: () => builder,
+            maybeSingle: () => Promise.resolve(execute(true)),
+            single: () => Promise.resolve(execute(true)),
+            then: (resolve, reject) => Promise.resolve(execute(false)).then(resolve, reject)
+        };
+        return builder;
+    };
+
+    const supabaseConfigPath = path.resolve(__dirname, "../config/supabase.js");
+    require.cache[supabaseConfigPath] = {
+        id: supabaseConfigPath,
+        filename: supabaseConfigPath,
+        loaded: true,
+        exports: {
+            supabasePublic: {
+                auth: {
+                    async getUser(token) {
+                        const user = users[token];
+                        if (!user) return { data: { user: null }, error: { message: "Invalid token" } };
+                        return { data: { user: { id: user.id } }, error: null };
+                    }
+                }
+            },
+            supabaseAdmin: {
+                from: (table) => buildStatefulQuery(table)
+            },
+            ensureSupabaseConfigured: () => {}
+        }
+    };
+
+    for (const cachedKey of Object.keys(require.cache)) {
+        if (
+            cachedKey !== supabaseConfigPath &&
+            cachedKey.startsWith(path.resolve(__dirname, "..")) &&
+            !cachedKey.includes("node_modules") &&
+            !cachedKey.endsWith("backend.test.js")
+        ) {
+            delete require.cache[cachedKey];
+        }
+    }
+
+    const app = require("../server");
+    const server = await new Promise((resolve) => {
+        const s = app.listen(0, () => resolve(s));
+    });
+
+    try {
+        const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+        // 1. QR request for pending booking -> 400
+        const pendingQr = await fetch(`${baseUrl}/api/payments/booking/${pendingBookingId}/qr`, {
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(pendingQr.status, 400);
+
+        // 2. QR request for expired booking -> 400
+        const expiredQr = await fetch(`${baseUrl}/api/payments/booking/${expiredBookingId}/qr`, {
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(expiredQr.status, 400);
+
+        // 3. QR request for completed booking -> 400
+        const completedQr = await fetch(`${baseUrl}/api/payments/booking/${completedBookingId}/qr`, {
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(completedQr.status, 400);
+
+        // 4. QR request for confirmed booking -> 200 with 0% commission
+        const confirmedQr = await fetch(`${baseUrl}/api/payments/booking/${confirmedBookingId}/qr`, {
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(confirmedQr.status, 200);
+        const qrBody = await confirmedQr.json();
+        assert.equal(qrBody.commission_amount, 0);
+        assert.equal(qrBody.amount, 2500);
+        assert.equal(qrBody.payment.status, "awaiting_payment");
+
+        // 5. Payment submission for cancelled booking -> 400
+        const cancelledSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${cancelledBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-a",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ payment_method: "esewa" })
+            }
+        );
+        assert.equal(cancelledSubmit.status, 400);
+
+        // 6. Payment submission by unauthorized farmer -> 403
+        const unauthorizedSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${confirmedBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-b",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ payment_method: "esewa" })
+            }
+        );
+        assert.equal(unauthorizedSubmit.status, 403);
+
+        // 7. Payment submission with mismatched amount -> 400
+        const badAmountSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${confirmedBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-a",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ payment_method: "esewa", amount: 100 })
+            }
+        );
+        assert.equal(badAmountSubmit.status, 400);
+
+        // 8. Payment submission with unconfigured owner method -> 400
+        const badMethodSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${confirmedBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-a",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ payment_method: "khalti" })
+            }
+        );
+        assert.equal(badMethodSubmit.status, 400);
+
+        // 9. Valid payment submission -> 200 & sends exactly 1 notification
+        const validSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${confirmedBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-a",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    payment_method: "esewa",
+                    amount: 2500,
+                    farmer_reference: "ESW-12345"
+                })
+            }
+        );
+        assert.equal(validSubmit.status, 200);
+        const validJson = await validSubmit.json();
+        assert.equal(validJson.payment.status, "submitted");
+        assert.equal(validJson.payment.commission_amount, 0);
+        assert.equal(notifications.length, 1);
+
+        // 10. Duplicate payment submission while status='submitted' -> 409 & NO duplicate notification
+        const duplicateSubmit = await fetch(
+            `${baseUrl}/api/payments/booking/${confirmedBookingId}/submit`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: "Bearer farmer-a",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    payment_method: "esewa",
+                    amount: 2500,
+                    farmer_reference: "ESW-99999"
+                })
+            }
+        );
+        assert.equal(duplicateSubmit.status, 409);
+        assert.equal(notifications.length, 1);
+
+        // 11. Owner confirms payment -> 200 & sends 1 confirmation notification
+        const submittedPayId = validJson.payment.id;
+        const ownerConfirm = await fetch(
+            `${baseUrl}/api/payments/${submittedPayId}/confirm`,
+            {
+                method: "PUT",
+                headers: {
+                    Authorization: "Bearer owner-token",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ action: "confirm" })
+            }
+        );
+        assert.equal(ownerConfirm.status, 200);
+        assert.equal((await ownerConfirm.json()).payment.status, "completed");
+        assert.equal(notifications.length, 2);
+
+        // 12. Rejecting an already completed payment -> 409
+        const rejectCompleted = await fetch(
+            `${baseUrl}/api/payments/${submittedPayId}/confirm`,
+            {
+                method: "PUT",
+                headers: {
+                    Authorization: "Bearer owner-token",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ action: "reject", reason: "test" })
+            }
+        );
+        assert.equal(rejectCompleted.status, 409);
+
+        // 13. Confirming an awaiting_payment row (never submitted) -> 400
+        payments.push({
+            id: "99999999-9999-4999-8999-999999999999",
+            booking_id: confirmedBookingId,
+            user_id: farmerA.id,
+            owner_id: owner.id,
+            amount: 2500,
+            commission_amount: 0,
+            recipient_amount: 2500,
+            status: "awaiting_payment"
+        });
+        const confirmAwaiting = await fetch(
+            `${baseUrl}/api/payments/99999999-9999-4999-8999-999999999999/confirm`,
+            {
+                method: "PUT",
+                headers: {
+                    Authorization: "Bearer owner-token",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ action: "confirm" })
+            }
+        );
+        assert.equal(confirmAwaiting.status, 400);
+
+        // 14. Owner cannot confirm an expired pending booking -> 400
+        const confirmExpired = await fetch(
+            `${baseUrl}/api/bookings/${expiredBookingId}/status`,
+            {
+                method: "PUT",
+                headers: {
+                    Authorization: "Bearer owner-token",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ status: "confirmed" })
+            }
+        );
+        assert.equal(confirmExpired.status, 400);
+
+        // 15. Owner cannot confirm a payment if booking was cancelled -> 400
+        payments.push({
+            id: "99999999-9999-4999-8999-999999999998",
+            booking_id: cancelledBookingId,
+            user_id: farmerA.id,
+            owner_id: owner.id,
+            amount: 2500,
+            commission_amount: 0,
+            recipient_amount: 2500,
+            status: "submitted"
+        });
+        const confirmOnCancelled = await fetch(
+            `${baseUrl}/api/payments/99999999-9999-4999-8999-999999999998/confirm`,
+            {
+                method: "PUT",
+                headers: {
+                    Authorization: "Bearer owner-token",
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ action: "confirm" })
+            }
+        );
+        assert.equal(confirmOnCancelled.status, 400);
+
+        // 16. Public registration cannot assign admin role -> 400
+        const adminSignup = await fetch(`${baseUrl}/api/auth/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: "Fake Admin",
+                email: "fakeadmin@example.com",
+                password: "Strong@Password1",
+                phone: "9801234567",
+                role: "admin"
+            })
+        });
+        assert.equal(adminSignup.status, 400);
+
+        // 17. Complaint referencing another user's booking -> 403
+        const foreignComplaint = await fetch(`${baseUrl}/api/complaints`, {
+            method: "POST",
+            headers: {
+                Authorization: "Bearer farmer-b",
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                subject: "Unauthorized test",
+                description: "Attempting to complain about another user booking",
+                booking_id: confirmedBookingId
+            })
+        });
+        assert.equal(foreignComplaint.status, 403);
+
+        // 18. Equipment locations endpoint & enriched payment history isolation
+        const locsRes = await fetch(`${baseUrl}/api/equipment/locations`);
+        assert.equal(locsRes.status, 200);
+        const locsJson = await locsRes.json();
+        assert.ok(Array.isArray(locsJson.provinces));
+        assert.ok(Array.isArray(locsJson.districts));
+        assert.ok(Array.isArray(locsJson.municipalities));
+
+        const farmerPaymentsRes = await fetch(`${baseUrl}/api/payments/my`, {
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(farmerPaymentsRes.status, 200);
+        const farmerPayments = await farmerPaymentsRes.json();
+        assert.ok(farmerPayments.length >= 1);
+        assert.equal(farmerPayments[0].equipment_name, "Mahindra Tractor");
+        assert.equal(farmerPayments[0].commission_amount, 0);
+        assert.equal(farmerPayments[0].direction, "outgoing");
+
+        // 19. Gallery endpoint rejects unauthenticated & farmer uploads
+        const unauthImg = await fetch(`${baseUrl}/api/equipment/${eqId}/images`, { method: "POST" });
+        assert.equal(unauthImg.status, 401);
+        const farmerImg = await fetch(`${baseUrl}/api/equipment/${eqId}/images`, {
+            method: "POST",
+            headers: { Authorization: "Bearer farmer-a" }
+        });
+        assert.equal(farmerImg.status, 403);
     } finally {
         await new Promise((resolve) => server.close(resolve));
     }

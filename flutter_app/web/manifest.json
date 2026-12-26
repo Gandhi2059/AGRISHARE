@@ -1,11 +1,11 @@
 {
-    "name": "agriculture_equipment_app",
-    "short_name": "agriculture_equipment_app",
+    "name": "Krishi Sathi (कृषि साथी)",
+    "short_name": "Krishi Sathi",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1B5E20",
+    "theme_color": "#1B5E20",
+    "description": "Your Farm. Your Machinery. Our Community. — Nepal Agricultural Equipment Sharing Platform.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
