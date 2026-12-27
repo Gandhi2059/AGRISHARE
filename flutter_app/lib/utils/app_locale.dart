@@ -30,7 +30,13 @@ class AppLocale {
   static String get navProfile => t('Profile', 'प्रोफाइल');
 
   // Common Farmer Home copy
-  static String get farmerGreeting => t('Namaste, Farmer', 'नमस्ते, किसान साथी');
+  static String farmerGreeting([String? userName]) {
+    final cleanName = (userName ?? '').trim();
+    if (cleanName.isNotEmpty) {
+      return t('Namaste, $cleanName', 'नमस्ते, $cleanName');
+    }
+    return t('Namaste, Farmer', 'नमस्ते, किसान साथी');
+  }
   static String get farmerSubtitle => t(
         'Book trusted farm machinery nearby at 0% platform commission.',
         'नजिकैका भरपर्दो कृषि यन्त्र ०% कमिसनमा सिधै भाडामा लिनुहोस्।',

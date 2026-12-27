@@ -639,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 // ==================================================
 
                 Text(
-                  AppLocale.farmerGreeting,
+                  AppLocale.farmerGreeting(ApiService.name),
                   style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,

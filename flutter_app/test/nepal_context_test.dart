@@ -83,12 +83,17 @@ void main() {
     expect(AppLocale.navAlerts, 'Alerts');
     expect(AppLocale.categoryLabel('Tractor'), 'Tractor');
     expect(AppLocale.roleLabel('owner'), 'Equipment Owner');
+    expect(AppLocale.farmerGreeting('Sita Poudel'), 'Namaste, Sita Poudel');
+    expect(AppLocale.farmerGreeting(''), 'Namaste, Farmer');
+    expect(AppLocale.farmerGreeting(null), 'Namaste, Farmer');
 
     AppLocale.toggle();
     expect(AppLocale.isNepali, true);
     expect(AppLocale.navAlerts, 'सूचना');
     expect(AppLocale.categoryLabel('Tractor'), 'ट्र्याक्टर');
     expect(AppLocale.roleLabel('farmer'), 'किसान');
+    expect(AppLocale.farmerGreeting('Sita Poudel'), 'नमस्ते, Sita Poudel');
+    expect(AppLocale.farmerGreeting('   '), 'नमस्ते, किसान साथी');
 
     AppLocale.setLanguage(AppLanguage.en);
     expect(AppLocale.isNepali, false);
