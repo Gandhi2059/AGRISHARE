@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../theme/brand.dart';
+import '../utils/app_locale.dart';
 import 'complaints_screen.dart';
 import 'login_screen.dart';
 import 'owner_payment_details_screen.dart';
@@ -126,24 +127,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profile'),
-        actions: [
-          IconButton(
-            tooltip: 'Edit Profile',
-            icon: const Icon(Icons.edit),
-            onPressed: _editProfile,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: load,
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: AppLocale.notifier,
+      builder: (context, lang, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(AppLocale.navProfile),
+          actions: [
+            IconButton(
+              tooltip: AppLocale.t('Edit Profile', 'प्रोफाइल सम्पादन'),
+              icon: const Icon(Icons.edit),
+              onPressed: _editProfile,
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: load,
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
           const CircleAvatar(
             radius: 45,
             child: Icon(Icons.person, size: 50),
@@ -262,10 +265,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 15),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.translate_rounded, color: Brand.himalayanBlue),
+              title: Text(AppLocale.t('Language / भाषा', 'भाषा / Language')),
+              subtitle: Text(
+                lang == AppLanguage.ne
+                    ? 'नेपाली सक्रिय छ (बदल्न ट्याप गर्नुहोस्)'
+                    : 'English active (tap to switch to नेपाली)',
+              ),
+              trailing: SegmentedButton<AppLanguage>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: const [
+                  ButtonSegment(value: AppLanguage.en, label: Text('EN')),
+                  ButtonSegment(value: AppLanguage.ne, label: Text('ने')),
+                ],
+                selected: {lang},
+                onSelectionChanged: (sel) => AppLocale.setLanguage(sel.first),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: logout,
             icon: const Icon(Icons.logout),
-            label: const Text('LOGOUT'),
+            label: Text(AppLocale.t('LOGOUT', 'लगआउट गर्नुहोस्')),
           ),
           const SizedBox(height: 24),
           Column(
@@ -306,6 +334,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

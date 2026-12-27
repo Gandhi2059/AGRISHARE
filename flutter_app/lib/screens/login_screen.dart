@@ -184,20 +184,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                         // =================================
 
                                         const Text(
-                                            Brand.appName,
+                                            Brand.nepaliName,
                                             style: TextStyle(
-                                                fontSize: 26,
+                                                fontSize: 28,
                                                 fontWeight: FontWeight.w700,
                                                 color: Brand.primaryGreen,
+                                                height: 1.25,
                                             ),
                                         ),
                                         const SizedBox(height: 2),
                                         const Text(
-                                            Brand.nepaliName,
+                                            Brand.appName,
                                             style: TextStyle(
-                                                fontSize: 17,
+                                                fontSize: 16,
                                                 fontWeight: FontWeight.w600,
                                                 color: Brand.earthBrown,
+                                                letterSpacing: 0.4,
                                             ),
                                         ),
                                         const SizedBox(height: 6),

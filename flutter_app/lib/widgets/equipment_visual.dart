@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../theme/brand.dart';
 
 IconData equipmentIcon(String? type) {
   final t = (type ?? '').toLowerCase();
@@ -49,7 +50,7 @@ class EquipmentVisual extends StatelessWidget {
 
     if (image.isNotEmpty && image != 'null') {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         child: Image.network(
           ApiService.imageUrl(image),
           width: iconSize + 28,
@@ -59,7 +60,7 @@ class EquipmentVisual extends StatelessWidget {
             return Icon(
               equipmentIcon(type),
               size: iconSize,
-              color: Colors.green.shade700,
+              color: Brand.primaryGreen,
             );
           },
         ),
@@ -69,7 +70,7 @@ class EquipmentVisual extends StatelessWidget {
     return Icon(
       equipmentIcon(type),
       size: iconSize,
-      color: Colors.green.shade700,
+      color: Brand.primaryGreen,
     );
   }
 }

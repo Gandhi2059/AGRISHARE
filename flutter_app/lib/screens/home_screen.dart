@@ -3,6 +3,8 @@ import 'package:geolocator/geolocator.dart';
 
 import '../services/api_service.dart';
 import '../theme/brand.dart';
+import '../utils/app_locale.dart';
+import '../utils/nepal_context.dart';
 import 'equipment_details_screen.dart';
 import 'find_equipment_screen.dart';
 
@@ -137,21 +139,41 @@ class _HomeScreenState extends State<HomeScreen> {
   // EQUIPMENT ICON CONTAINER
   // ============================================================
 
-  Widget equipmentIconBox(String? type, {double size = 36}) {
-    return Container(
-      width: 64,
-      height: 64,
-      decoration: BoxDecoration(
-        color: Colors.green.shade50,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.green.shade100,
+  Widget equipmentIconBox(String? type, {String? imagePath, double size = 34}) {
+    final cleanImg = (imagePath ?? '').trim();
+    if (cleanImg.isNotEmpty && cleanImg != 'null') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.network(
+          ApiService.imageUrl(cleanImg),
+          width: 78,
+          height: 78,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            width: 78,
+            height: 78,
+            decoration: BoxDecoration(
+              color: Brand.softGreen,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Brand.borderColor),
+            ),
+            child: Icon(equipmentIcon(type), size: size, color: Brand.primaryGreen),
+          ),
         ),
+      );
+    }
+    return Container(
+      width: 78,
+      height: 78,
+      decoration: BoxDecoration(
+        color: Brand.softGreen,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Brand.borderColor),
       ),
       child: Icon(
         equipmentIcon(type),
         size: size,
-        color: Colors.green.shade700,
+        color: Brand.primaryGreen,
       ),
     );
   }
@@ -237,21 +259,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final showDaily =
         rentalType == 'daily' || rentalType == 'per day only' || rentalType == 'both';
 
-    final priceHour =
-        item['price_per_hour']?.toString() ?? '0';
+    final priceHour = item['price_per_hour']?.toString() ?? '0';
+    final priceDay = item['price_per_day']?.toString() ?? '0';
+    final imagePath = (item['image_url'] ?? item['image_path'] ?? '').toString();
 
-    final priceDay =
-        item['price_per_day']?.toString() ?? '0';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1.5,
-      shadowColor: Colors.black12,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Brand.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Brand.borderColor),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         onTap: () {
           Navigator.push(
             context,
@@ -263,111 +283,118 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
         child: Padding(
-          padding: const EdgeInsets.all(13),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              // ICON
-              equipmentIconBox(type),
+              // PHOTO (with clean icon fallback)
+              equipmentIconBox(type, imagePath: imagePath),
 
               const SizedBox(width: 14),
 
               // DETAILS
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: Brand.textPrimary,
                       ),
                     ),
 
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
 
                     if (type.isNotEmpty)
                       Text(
-                        type,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey.shade600,
+                        AppLocale.categoryLabel(type),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Brand.earthBrown,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
 
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
 
                     Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.location_on_outlined,
-                          size: 15,
-                          color: Colors.grey.shade600,
+                          size: 14,
+                          color: Brand.textSecondary,
                         ),
                         const SizedBox(width: 3),
                         Expanded(
                           child: Text(
                             location,
                             maxLines: 1,
-                            overflow:
-                                TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color:
-                                  Colors.grey.shade600,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Brand.textSecondary,
                             ),
                           ),
                         ),
                       ],
                     ),
 
-                    if (item['_distanceKm'] != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '${(item['_distanceKm'] as num).toStringAsFixed(1)} km away',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.green.shade700,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-
                     const SizedBox(height: 6),
 
-                    // PRICE PER HOUR
-                    if (showHourly && priceHour != '0')
-                      Text(
-                        'Rs. $priceHour / hour',
-                        style: TextStyle(
-                          color: Colors.green.shade700,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-
-                    // PRICE PER DAY
-                    if (showDaily && priceDay != '0')
-                      Text(
-                        'Rs. $priceDay / day',
-                        style: TextStyle(
-                          color: Colors.green.shade700,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (showDaily && priceDay != '0')
+                          Text(
+                            '${NepalContext.formatNpr(priceDay)} / ${AppLocale.t('day', 'दिन')}',
+                            style: const TextStyle(
+                              color: Brand.primaryGreen,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        if (showHourly && priceHour != '0')
+                          Text(
+                            '${NepalContext.formatNpr(priceHour)} / ${AppLocale.t('hr', 'घण्टा')}',
+                            style: const TextStyle(
+                              color: Brand.textSecondary,
+                              fontWeight: FontWeight.w500,
+                              fontSize: 12,
+                            ),
+                          ),
+                        if (item['_distanceKm'] != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Brand.himalayanBlueSoft,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${(item['_distanceKm'] as num).toStringAsFixed(1)} km',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Brand.himalayanBlue,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
 
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
 
               const Icon(
-                Icons.chevron_right,
-                color: Colors.grey,
+                Icons.chevron_right_rounded,
+                color: Brand.textSecondary,
               ),
             ],
           ),
@@ -386,34 +413,31 @@ class _HomeScreenState extends State<HomeScreen> {
     required int count,
   }) {
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => openCategory(type),
       child: Container(
-        width: 82,
-        padding: const EdgeInsets.symmetric(
-          vertical: 12,
-          horizontal: 5,
-        ),
+        width: 88,
+        height: 108,
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: Colors.grey.shade200,
-          ),
+          color: Brand.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Brand.borderColor),
         ),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                shape: BoxShape.circle,
+                color: Brand.softGreen,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 equipmentIcon(type),
-                size: 28,
-                color: Colors.green.shade700,
+                size: 24,
+                color: Brand.primaryGreen,
               ),
             ),
 
@@ -421,21 +445,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
             Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
+                color: Brand.textPrimary,
               ),
             ),
 
             const SizedBox(height: 2),
 
             Text(
-              '$count available',
+              AppLocale.t('$count listed', '$count वटा'),
+              maxLines: 1,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey.shade600,
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: Brand.textSecondary,
               ),
             ),
           ],
@@ -450,58 +478,79 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Brand.surfaceTint,
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: AppLocale.notifier,
+      builder: (context, _, __) => Scaffold(
+        backgroundColor: Brand.warmBackground,
 
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Brand.primaryGreen,
-        foregroundColor: Brand.white,
-        title: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Brand.white,
-                borderRadius: BorderRadius.circular(10),
+        appBar: AppBar(
+          elevation: 0,
+          backgroundColor: Brand.primaryGreen,
+          foregroundColor: Brand.white,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(3),
+            child: ColoredBox(color: Brand.accentOrange, child: SizedBox(height: 3, width: double.infinity)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: AppLocale.toggle,
+              style: TextButton.styleFrom(
+                foregroundColor: Brand.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
-              child: Image.asset(
-                Brand.logoTransparent,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.agriculture_rounded,
-                  size: 20,
-                  color: Brand.primaryGreen,
-                ),
+              child: Text(
+                AppLocale.isNepali ? 'EN' : 'नेपाली',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
-            ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  Brand.appName,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Brand.white,
-                  ),
-                ),
-                Text(
-                  Brand.nepaliName,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Brand.accentOrange,
-                  ),
-                ),
-              ],
             ),
           ],
+          title: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Brand.white,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Image.asset(
+                  Brand.logoTransparent,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.agriculture_rounded,
+                    size: 20,
+                    color: Brand.primaryGreen,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    Brand.nepaliName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Brand.white,
+                      height: 1.2,
+                    ),
+                  ),
+                  Text(
+                    Brand.appName,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFFDCEFD8),
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
 
       body: FutureBuilder<List>(
         future: equipment,
@@ -589,92 +638,92 @@ class _HomeScreenState extends State<HomeScreen> {
                 // WELCOME
                 // ==================================================
 
-                const Text(
-                  'Hello, Farmer 👋',
-                  style: TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.bold,
+                Text(
+                  AppLocale.farmerGreeting,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.textPrimary,
                   ),
                 ),
 
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
 
                 Text(
-                  'Find agricultural equipment near you.',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Colors.grey.shade600,
+                  AppLocale.farmerSubtitle,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: Brand.textSecondary,
+                    height: 1.4,
                   ),
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
                 // ==================================================
                 // SEARCH
                 // ==================================================
 
                 InkWell(
-                  borderRadius:
-                      BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   onTap: openAllEquipment,
 
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 15,
+                      horizontal: 14,
+                      vertical: 13,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius:
-                          BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.grey.shade300,
-                      ),
+                      color: Brand.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Brand.borderColor),
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.search,
-                          color: Colors.green.shade700,
-                          size: 27,
+                        const Icon(
+                          Icons.search_rounded,
+                          color: Brand.primaryGreen,
+                          size: 23,
                         ),
 
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
 
                         Expanded(
                           child: Text(
-                            'Search agricultural equipment',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: Colors.grey.shade600,
+                            AppLocale.searchHint,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: Brand.textSecondary,
                             ),
                           ),
                         ),
 
                         const Icon(
-                          Icons.arrow_forward_ios,
-                          size: 14,
+                          Icons.arrow_forward_rounded,
+                          size: 18,
+                          color: Brand.earthBrown,
                         ),
                       ],
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 22),
 
                 // ==================================================
                 // CATEGORY TITLE
                 // ==================================================
 
-                const Text(
-                  'Equipment Categories',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                Text(
+                  AppLocale.categoriesTitle,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: Brand.textPrimary,
                   ),
                 ),
 
-                const SizedBox(height: 13),
+                const SizedBox(height: 10),
 
                 // ==================================================
                 // CATEGORIES
@@ -685,80 +734,63 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Row(
                     children: [
                       categoryCard(
-                        title: 'Tractor',
+                        title: AppLocale.categoryLabel('Tractor'),
                         type: 'Tractor',
-                        count: categoryCount(
-                          items,
-                          'Tractor',
-                        ),
+                        count: categoryCount(items, 'Tractor'),
                       ),
-
-                      const SizedBox(width: 10),
-
+                      const SizedBox(width: 9),
                       categoryCard(
-                        title: 'Tiller',
+                        title: AppLocale.categoryLabel('Tiller'),
                         type: 'Tiller',
-                        count: categoryCount(
-                          items,
-                          'Tiller',
-                        ),
+                        count: categoryCount(items, 'Tiller'),
                       ),
-
-                      const SizedBox(width: 10),
-
+                      const SizedBox(width: 9),
                       categoryCard(
-                        title: 'Water Pump',
+                        title: AppLocale.categoryLabel('Water Pump'),
                         type: 'Water Pump',
-                        count: categoryCount(
-                          items,
-                          'Water Pump',
-                        ),
+                        count: categoryCount(items, 'Water Pump'),
                       ),
-
-                      const SizedBox(width: 10),
-
+                      const SizedBox(width: 9),
                       categoryCard(
-                        title: 'Harvester',
+                        title: AppLocale.categoryLabel('Harvester'),
                         type: 'Harvester',
-                        count: categoryCount(
-                          items,
-                          'Harvester',
-                        ),
+                        count: categoryCount(items, 'Harvester'),
                       ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 22),
 
                 // ==================================================
                 // AVAILABLE EQUIPMENT TITLE
                 // ==================================================
 
                 Row(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Available Equipment',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                    Text(
+                      AppLocale.availableTitle,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Brand.textPrimary,
                       ),
                     ),
 
                     if (items.isNotEmpty)
                       Text(
-                        '${items.length} total',
-                        style: TextStyle(
-                          color: Colors.green.shade700,
+                        AppLocale.t('${items.length} total', '${items.length} वटा'),
+                        style: const TextStyle(
+                          color: Brand.primaryGreen,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                   ],
                 ),
 
-                const SizedBox(height: 13),
+                const SizedBox(height: 10),
 
                 // ==================================================
                 // NO EQUIPMENT
@@ -811,9 +843,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: double.infinity,
                     child: OutlinedButton(
                       onPressed: openAllEquipment,
-                      child: const Text(
-                        'View All Equipment',
-                      ),
+                      child: Text(AppLocale.viewAll),
                     ),
                   ),
 
@@ -822,6 +852,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         },
+      ),
       ),
     );
   }

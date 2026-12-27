@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../theme/brand.dart';
+import '../utils/app_locale.dart';
 import 'home_screen.dart';
 import 'find_equipment_screen.dart';
 import 'my_bookings_screen.dart';
@@ -122,35 +124,43 @@ class _FarmerShellState extends State<FarmerShell> {
         index: selectedIndex,
         children: pages,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
+      bottomNavigationBar: ValueListenableBuilder<AppLanguage>(
+        valueListenable: AppLocale.notifier,
+        builder: (context, _, __) => DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: Brand.borderColor)),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.search),
-            label: 'Equipment',
+          child: NavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (index) {
+              setState(() {
+                selectedIndex = index;
+              });
+            },
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                label: AppLocale.navHome,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.search),
+                label: AppLocale.navEquipment,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.calendar_month_outlined),
+                label: AppLocale.navBookings,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.notifications_outlined),
+                label: AppLocale.navAlerts,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline),
+                label: AppLocale.navProfile,
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month),
-            label: 'Bookings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_outlined),
-            label: 'Alerts',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }

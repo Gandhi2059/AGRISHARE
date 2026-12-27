@@ -1,3 +1,4 @@
+import 'package:agriculture_equipment_app/utils/app_locale.dart';
 import 'package:agriculture_equipment_app/utils/nepal_context.dart';
 import 'package:agriculture_equipment_app/widgets/availability_calendar_card.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,5 +76,21 @@ void main() {
       ),
       false,
     );
+  });
+
+  test('AppLocale toggles naturally between English and Nepali labels', () {
+    AppLocale.setLanguage(AppLanguage.en);
+    expect(AppLocale.navAlerts, 'Alerts');
+    expect(AppLocale.categoryLabel('Tractor'), 'Tractor');
+    expect(AppLocale.roleLabel('owner'), 'Equipment Owner');
+
+    AppLocale.toggle();
+    expect(AppLocale.isNepali, true);
+    expect(AppLocale.navAlerts, 'सूचना');
+    expect(AppLocale.categoryLabel('Tractor'), 'ट्र्याक्टर');
+    expect(AppLocale.roleLabel('farmer'), 'किसान');
+
+    AppLocale.setLanguage(AppLanguage.en);
+    expect(AppLocale.isNepali, false);
   });
 }
