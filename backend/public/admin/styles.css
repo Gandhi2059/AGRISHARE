@@ -247,7 +247,7 @@ input:focus, select:focus, textarea:focus {
   font-size: 12px;
   color: var(--muted);
   margin-bottom: 10px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .main-content {

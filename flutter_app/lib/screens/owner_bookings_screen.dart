@@ -441,7 +441,10 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                                           );
                                         }
                                       },
-                                      child: const Text('CONFIRM PAYMENT'),
+                                      child: const Text(
+                                        'CONFIRM PAYMENT',
+                                        textAlign: TextAlign.center,
+                                      ),
                                     ),
                                   ),
                                 ],

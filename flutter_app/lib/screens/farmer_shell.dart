@@ -144,7 +144,7 @@ class _FarmerShellState extends State<FarmerShell> {
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications_outlined),
-            label: 'Notifications',
+            label: 'Alerts',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

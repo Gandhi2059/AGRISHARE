@@ -142,7 +142,7 @@ class _OwnerShellState extends State<OwnerShell> {
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications),
-            label: 'Notifications',
+            label: 'Alerts',
           ),
           NavigationDestination(
             icon: Icon(Icons.person),
