@@ -298,4 +298,4 @@ cd flutter_app && flutter analyze && flutter test
 
 ---
 
-© 2026 **Roshni Rana**. All rights reserved.
+© 2026 **Gandhi Raj Giri**. All rights reserved.
