@@ -295,3 +295,7 @@ cd flutter_app && flutter analyze && flutter test
 ---
 
 *Built with Flutter, Node.js, Express.js, and Supabase for farmers and equipment owners across Nepal.*
+
+---
+
+© 2026 **Roshni Rana**. All rights reserved.
