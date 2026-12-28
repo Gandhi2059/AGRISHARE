@@ -299,3 +299,6 @@ cd flutter_app && flutter analyze && flutter test
 ---
 
 © 2026 **Gandhi Raj Giri**. All rights reserved.
+
+- **Website:** [gandhiraj.com.np](https://www.gandhiraj.com.np/)
+- **LinkedIn:** [linkedin.com/in/gandhi-raj-giri-469472209](https://www.linkedin.com/in/gandhi-raj-giri-469472209/)
