@@ -100,29 +100,16 @@ Krishi Sathi bridges this gap by providing a centralized digital platform for:
 
 ## System Architecture & UML Diagrams
 
-### Figure 2.1 — Use Case Diagram
-![Use Case Diagram — Krishi Sathi System](docs/diagrams/use-case-diagram.jpg)
+All system architecture and UML diagrams are stored in the [`docs/diagrams/`](docs/diagrams/) folder:
 
-### Figure 2.3 — Class Diagram
-![Class Diagram — Krishi Sathi System](docs/diagrams/class-diagram.jpg)
-
-### Figure 2.4 — Object Diagram
-![Object Diagram — Krishi Sathi System](docs/diagrams/object-diagram.jpg)
-
-### Figure 2.5 — State Diagram (Booking & Payment Lifecycle)
-![State Diagram — Booking & Payment Lifecycle](docs/diagrams/state-diagram.png)
-
-### Figure 2.6 — Sequence Diagram (Booking & QR Payment Flow)
-![Sequence Diagram — Booking & QR Payment Flow](docs/diagrams/sequence-diagram.png)
-
-### Figure 2.7 — Activity Diagram (Equipment Booking & Rental Process)
-![Activity Diagram — Equipment Booking & Rental Process](docs/diagrams/activity-diagram.png)
-
-### Figure 2.8 — Component Diagram (System Architecture)
-![Component Diagram — Krishi Sathi System Architecture](docs/diagrams/component-diagram.png)
-
-### Figure 2.9 — Deployment Diagram
-![Deployment Diagram — Krishi Sathi System](docs/diagrams/deployment-diagram.png)
+- [Use Case Diagram](docs/diagrams/use-case-diagram.jpg)
+- [Class Diagram](docs/diagrams/class-diagram.jpg)
+- [Object Diagram](docs/diagrams/object-diagram.jpg)
+- [State Diagram (Booking & Payment Lifecycle)](docs/diagrams/state-diagram.png)
+- [Sequence Diagram (Booking & QR Payment Flow)](docs/diagrams/sequence-diagram.png)
+- [Activity Diagram (Equipment Booking & Rental Process)](docs/diagrams/activity-diagram.png)
+- [Component Diagram (System Architecture)](docs/diagrams/component-diagram.png)
+- [Deployment Diagram](docs/diagrams/deployment-diagram.png)
 
 ---
 
